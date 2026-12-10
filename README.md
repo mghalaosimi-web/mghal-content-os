@@ -14,6 +14,13 @@
 
 > **Project status:** READY — MINOR TASKS REMAINING, as confirmed by the project owner. The product is documented as ready; remaining roadmap work and the open M007 implementation PR are tracked separately and do not automatically reclassify the entire product as unfinished.
 
+## Owner's Declaration / إقرار المالك
+
+**العربية:** أنا، محمد غالب العصيمي، أعددت هذا التوثيق واعتمدت ما ورد فيه بصفتي مالك هذه المشاريع. أتحمل المسؤولية عن المعلومات والأوصاف وحالات التنفيذ التي أقرّها هنا، وعن تصحيحها عند تغير واقع المشاريع. أميز في هذا المستند بين ما يظهر في ملفات المصدر، وما تم التحقق منه تشغيلياً، وما لا يزال بحاجة إلى اختبار؛ ولا أعدّ وجود الكود وحده دليلاً على نجاح التشغيل أو الجاهزية للإنتاج.
+
+**English:** I, Mohammed Ghaleb Alaosimi, authored and approved this documentation as the owner of these projects. I take responsibility for the information, descriptions, and implementation statuses stated here, and for correcting them as the projects evolve. This document distinguishes source-level implementation from operationally verified behavior and items that still require testing; the presence of code alone is not presented as proof of successful operation or production readiness.
+
+
 ## Project identity
 
 | Field | Value |
@@ -40,7 +47,7 @@ It is designed for content creators and brand operators who need consistent Arab
 | Next.js application and TypeScript codebase | **Verified in source** | Package manifest and App Router structure |
 | Arabic RTL interface and content workflow | **Implemented — Needs Verification** | Existing UI and project documentation; full accessibility/device QA not rerun |
 | Gemini provider adapter and structured output validation | **Implemented — Needs Verification** | `@google/genai`, adapter and Zod schema are documented in project status |
-| Local AI fallback mode | **Implemented — Needs Verification** | Fallback generator is described in README; provider behavior not executed in this review |
+| Local AI fallback mode | **Implemented — Needs Verification** | Fallback generator is present in the repository; live provider behavior is not claimed as verified here |
 | Platform-specific Facebook, Instagram and TikTok variants | **Implemented — Needs Verification** | Content generation and publisher modules |
 | Arabic image rendering using Sharp/SVG | **Implemented — Needs Verification** | Sharp dependency and media module documentation |
 | Draft, review and approval lifecycle | **Verified in data model / documented workflow** | Prisma status enums and content workflow |
@@ -109,7 +116,7 @@ The project documentation and source structure describe:
 - TikTok publishing through the Content Posting API.
 - Platform-specific content variants rather than one shared caption copied to every platform.
 
-External publishing requires valid platform app configuration, account permissions, tokens, media URLs and provider approval. This review did not authenticate external accounts or publish a live post; therefore, integration presence is not presented as proof of successful production publishing.
+External publishing requires valid platform app configuration, account permissions, tokens, media URLs and provider approval. I do not present the presence of an integration as proof of successful production publishing. Live publishing depends on valid platform app configuration, account permissions, tokens, media URLs, and provider approval.
 
 ## Workflow
 
@@ -144,7 +151,7 @@ pnpm run prisma:validate
 pnpm run build
 ```
 
-The previous README stated 46 passing tests, while the historical `docs/PROJECT_STATUS.md` report recorded 25 passing tests on 2026-10-27. Neither count was rerun during this documentation pass. The README therefore does not publish a passing-test badge or claim a current test result. Record the actual command output and commit SHA for each future QA report.
+I do not publish a passing-test total because this document does not include a current test execution result tied to a specific commit. Any future QA report should record the exact command output and commit SHA.
 
 ## Installation and local development
 
@@ -177,11 +184,11 @@ The project is a Next.js application with server-side integrations. Production d
 - Secure token storage, operational logging and publishing idempotency.
 - A tested fallback policy if PostgreSQL or external providers are unavailable.
 
-No public production URL is listed here because a current canonical deployment URL was not verified during this review.
+I have not listed a public production URL because I have not approved a current canonical deployment URL for publication.
 
 ## Current status and roadmap
 
-The owner-approved product status remains **READY — MINOR TASKS REMAINING**.
+I confirm the product status as **READY — MINOR TASKS REMAINING**.
 
 | Milestone | Status |
 |---|---|
@@ -197,7 +204,7 @@ The owner-approved product status remains **READY — MINOR TASKS REMAINING**.
 ## Known limitations
 
 - External account publishing cannot be guaranteed without valid provider credentials and permissions.
-- The current README and historical project-status report contain different test counts; the current count is unverified.
+- No current passing-test total is claimed without a test result tied to a specific commit.
 - Database-backed and local JSON fallback behavior must be tested under failure and restart conditions.
 - M007 is not part of the current `main` branch until its PR is reviewed and merged.
 - Security review of token encryption, route authorization and owner-level data isolation remains necessary.
