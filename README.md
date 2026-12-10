@@ -1,266 +1,230 @@
-# M.GH.AL Content Studio
-> **Autonomous Arabic AI Content Automation & Visual Publishing System**
->
-> An end-to-end personal Content Operating System engineered to research, generate, adapt, design, schedule, and publish high-impact Arabic social content directly to official platform endpoints.
+<p align="center">
+  <img src="docs/brand/mghal-ecosystem-cover.svg" alt="M.GH.AL Content Studio — M.GH.AL Ecosystem" width="100%" />
+</p>
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.3-black?logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Google Gemini](https://img.shields.io/badge/Gemini-2.5_Flash-orange?logo=google)](https://ai.google.dev/)
-[![Prisma](https://img.shields.io/badge/Prisma-7.10.1-2D3748?logo=prisma)](https://www.prisma.io/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Tests-46_Passed-success?logo=vitest)](https://vitest.dev/)
+<h1 align="center">M.GH.AL Content Studio</h1>
+<p align="center"><strong>Arabic-first AI content creation, visual design and social publishing workspace</strong></p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Owner%20status-Ready%20%7C%20Minor%20tasks%20remaining-315A85?style=flat-square" alt="Owner status" />
+  <img src="https://img.shields.io/badge/Next.js-16.4.3-172B4D?style=flat-square" alt="Next.js 16.4.3" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-315A85?style=flat-square" alt="TypeScript 5" />
+  <img src="https://img.shields.io/badge/Prisma-7.10.1-B69A62?style=flat-square" alt="Prisma 7.10.1" />
+  <img src="https://img.shields.io/badge/License-MIT-315A85?style=flat-square" alt="MIT License" />
+</p>
 
----
+> **Project status:** READY — MINOR TASKS REMAINING, as confirmed by the project owner. The product is documented as ready; remaining roadmap work and the open M007 implementation PR are tracked separately and do not automatically reclassify the entire product as unfinished.
 
-## 📖 Languages & Documentation
-- [English Documentation (README)](#overview)
-- [📖 Full Visual User Guide (Arabic) — دليل الاستخدام المصور الشامل بالعربية](./docs/USER_GUIDE_AR.md)
-- [📖 Full Visual User Guide (English)](./docs/USER_GUIDE_EN.md)
-- [Architecture Blueprint — وثيقة المعمارية الرئيسية](./docs/PROJECT_MASTER_BLUEPRINT.md)
+## Project identity
 
----
+| Field | Value |
+|---|---|
+| Product | M.GH.AL Content Studio |
+| Category | Arabic AI content creation and publishing workflow |
+| Owner-approved status | READY — MINOR TASKS REMAINING |
+| Repository | `mghal-content-os` |
+| Stack | Next.js 16.4.3, React 19.3.0, TypeScript, Prisma 7.10.1 |
+| Package manager | pnpm 12.8.1 |
+| License | MIT (see `LICENSE`) |
+| Ecosystem | M.GH.AL |
 
-## Overview
+## Overview and purpose
 
-High-engagement Arabic content creators and brand owners face severe fragmentation across daily workflows:
-1. Brainstorming ideas and formatting Arabic copy for distinct platforms requires hours of manual rewrites.
-2. Designing social media cards requires switching to external graphic suites (Photoshop, Canva, Illustrator).
-3. Scheduling and publishing requires manual copy-pasting across disparate platform dashboards.
+M.GH.AL Content Studio brings Arabic content ideation, AI-assisted generation, platform-specific adaptation, visual asset creation, review, scheduling and publishing workflows into one workspace.
 
-**M.GH.AL Content Studio** solves this by unifying the entire lifecycle within a single, autonomous, privacy-first platform:
-- **Natural Language Executive Commander:** Powered by **Google Gemini 2.5 Flash** with native Function Calling. Agree on daily publishing schedules and topics through plain Arabic conversation.
-- **RTL Image Studio:** Built-in programmatic rendering engine using **Sharp** and mathematical **SVG vectors** for clean, pixel-perfect Arabic typography with custom themes and zero external dependencies.
-- **Multi-Platform Content Engine:** Generates three tailored variants from a single core idea (Facebook narrative, Instagram aesthetic + hashtags, TikTok 3-second hook script).
-- **Direct Official Publishing:** Integrates with official **Meta Graph API v21.0** (Facebook Pages and Instagram Professional accounts) and **TikTok Content Posting API v2**.
-- **Auditability & Safety:** Persistent chronological audit logs, masked credentials, and strict zero-WhatsApp architecture.
+It is designed for content creators and brand operators who need consistent Arabic copy and visuals across Facebook, Instagram and TikTok without treating the three platforms as identical publishing targets.
 
----
+## Verified and implemented capabilities
 
-## Visual Tour
+| Capability | Classification | Evidence boundary |
+|---|---|---|
+| Next.js application and TypeScript codebase | **Verified in source** | Package manifest and App Router structure |
+| Arabic RTL interface and content workflow | **Implemented — Needs Verification** | Existing UI and project documentation; full accessibility/device QA not rerun |
+| Gemini provider adapter and structured output validation | **Implemented — Needs Verification** | `@google/genai`, adapter and Zod schema are documented in project status |
+| Local AI fallback mode | **Implemented — Needs Verification** | Fallback generator is described in README; provider behavior not executed in this review |
+| Platform-specific Facebook, Instagram and TikTok variants | **Implemented — Needs Verification** | Content generation and publisher modules |
+| Arabic image rendering using Sharp/SVG | **Implemented — Needs Verification** | Sharp dependency and media module documentation |
+| Draft, review and approval lifecycle | **Verified in data model / documented workflow** | Prisma status enums and content workflow |
+| Meta and TikTok publishing adapters | **Implemented — Needs Verification** | Publisher code and API integration descriptions; live account publishing not tested |
+| Audit logging | **Verified in data model** | Prisma `AuditLog` model |
+| FFmpeg video assembly and subtitle burn-in | **In Progress** | M007 is represented by the open PR #1; not merged to `main` |
+| Advanced audience analytics | **Planned** | M008 roadmap item |
 
-### 1. Command Center & Gemini Autonomous Agent
-![Command Center](./docs/user-guide/images/01-dashboard-overview.png)
-*Executive dashboard displaying live Gemini cloud status, automated publishing agreement, and interactive commander chat.*
+## Architecture
 
-### 2. Arabic RTL Image Studio (Programmatic Typography)
-![Arabic Image Studio](./docs/user-guide/images/04-image-studio-canvas.png)
-*Real-time Arabic vector rendering engine supporting 1:1, 4:5, and 9:16 aspect ratios with curated luxury color themes.*
+```mermaid
+flowchart TB
+  USER[Owner / Content Operator] --> UI[Next.js App Router UI]
+  UI --> API[Next.js Route Handlers]
+  API --> AGENT[Agent and Content Modules]
+  AGENT --> AI[AI Provider Adapter]
+  AI --> GEMINI[Google Gemini API]
+  AI --> FALLBACK[Local Fallback Generator]
+  AGENT --> MEDIA[Sharp / SVG Media Renderer]
+  API --> STORE[Content Storage Layer]
+  STORE --> DB[(PostgreSQL via Prisma)]
+  STORE --> LOCAL[Local JSON Fallback]
+  API --> REVIEW[Draft and Approval Workflow]
+  REVIEW --> PUBLISH[Publishing Adapters]
+  PUBLISH --> META[Meta Graph API]
+  PUBLISH --> TIKTOK[TikTok Content Posting API]
+  API --> AUDIT[(Audit Log)]
+```
 
-### 3. Multi-Platform Variants & Content Library
-![Content Library & Drafts](./docs/user-guide/images/07-drafts-library.png)
-*Central repository organizing drafts, review cycles, and tailored variants with direct one-click live publishing.*
+The repository uses the Next.js App Router for the application and server endpoints, a modular AI/content/media/publishing structure, Prisma with the PostgreSQL adapter, and a local JSON storage fallback when PostgreSQL is unavailable or intentionally disabled.
 
-### 4. Official Accounts Integration Hub
-![Connected Accounts Hub](./docs/user-guide/images/11-connected-accounts-overview.png)
-*Secure credentials hub for Meta Graph API (Facebook Page & Instagram) and TikTok Content Posting API with instant token verification.*
+## Technology stack
 
----
+| Layer | Repository evidence |
+|---|---|
+| Application | Next.js 16.4.3, React 19.3.0 |
+| Language | TypeScript 5.x |
+| Styling | Tailwind CSS 4 |
+| AI integration | `@google/genai` 2.x |
+| Database | PostgreSQL through Prisma 7.10.1 and `@prisma/adapter-pg` |
+| Validation | Zod 4 |
+| Media | Sharp 0.35.x and SVG rendering |
+| Testing | Vitest 5 |
+| Tooling | ESLint 9, pnpm 12.8.1 |
+| Optional media pipeline | FFmpeg work tracked in M007 |
 
-## Real Implemented Features
+Dependency versions are taken from `package.json`. Ranges marked with `^` may resolve to newer compatible releases; the package manager lockfile is the install-time resolution source.
 
-| Module | Real Status | Verification Evidence |
-| :--- | :--- | :--- |
-| **Gemini AI Engine** | Production-Ready | `@google/genai` adapter with prompt engineering for Arabic social formats and local fallback mode. |
-| **Autonomous Commander** | Production-Ready | Natural language agreement negotiation, function calling, and automated schedule engine. |
-| **Arabic Image Studio** | Production-Ready | Server-side Sharp & SVG generator producing physical 1080px PNG cards directly to disk. |
-| **Content Management** | Production-Ready | Complete Draft/Review/Approval lifecycle with search, filtering, and platform previewers. |
-| **Meta Graph API (Facebook)** | Production-Ready | Meta Graph API v21.0 integration for live page verification and direct photo/feed publishing. |
-| **Instagram Publishing** | Production-Ready | Professional/Business API integration for image container and carousel/feed posting. |
-| **TikTok Content Posting** | Production-Ready | TikTok Content Posting API v2 integration for video and creator open ID workflows. |
-| **Audit Logs** | Production-Ready | Chronological event logs with millisecond execution timings and structured metadata. |
-| **WhatsApp Exclusion** | Strictly Enforced | Architectural block forbidding WhatsApp endpoints, schemas, or status generation. |
+## Content and data model
 
----
+The checked-in Prisma schema defines relational content entities including:
+- `ContentItem`: canonical content, topic, language, type and lifecycle status.
+- `PlatformVariant`: per-platform captions, hashtags and publishing status.
+- `MediaAsset`: media type, storage reference, MIME type and metadata.
+- `AuditLog`: action, entity, result status, duration and metadata.
 
-## System Requirements
-- **Node.js:** `v20.x` or `v24.x` (LTS recommended)
-- **Package Manager:** `pnpm` (v12+ recommended)
-- **Database:** PostgreSQL 15+ / 16+ (or Docker), with automatic resilient local JSON fallback
-- **Browsers Supported:** Modern Chrome, Edge, Firefox, Safari
+The schema uses PostgreSQL and defines indexes and relations for common status/platform queries. The application also contains a local JSON storage path for development or database-unavailable operation. The exact production persistence mode must be selected and monitored explicitly.
 
----
+## AI and publishing integrations
 
-## Quickstart Guide
+The project documentation and source structure describe:
+- Gemini-backed generation through an adapter abstraction.
+- Structured response validation through Zod.
+- A local fallback generator for offline/development workflows.
+- Facebook and Instagram publishing through Meta Graph API integrations.
+- TikTok publishing through the Content Posting API.
+- Platform-specific content variants rather than one shared caption copied to every platform.
 
-### 1. Clone the Repository
+External publishing requires valid platform app configuration, account permissions, tokens, media URLs and provider approval. This review did not authenticate external accounts or publish a live post; therefore, integration presence is not presented as proof of successful production publishing.
+
+## Workflow
+
+1. The operator defines a content idea or request.
+2. The AI layer generates structured Arabic content and platform variants.
+3. The visual renderer creates media assets where requested.
+4. Content is saved as a draft and moves through review/approval states.
+5. Approved variants can be scheduled or submitted to configured platform adapters.
+6. The system records operation metadata in the audit log.
+
+## Security and privacy
+
+The repository includes Zod-based environment validation, a Prisma/PostgreSQL adapter, and platform publishing modules. The presence of an `ENCRYPTION_KEY` environment field does not by itself prove that every token is encrypted at rest. Before production integrations:
+- Confirm credential encryption and key rotation end to end.
+- Keep platform tokens and Gemini keys server-side only.
+- Verify authentication and authorization on every data and publishing route.
+- Ensure content and account records are scoped to the correct owner.
+- Avoid returning raw provider errors or sensitive metadata to clients.
+- Review idempotency and retry behavior to prevent duplicate publishing.
+
+See [Technical Review](docs/MGHAL_ECOSYSTEM_REVIEW.md) for specific findings and verification boundaries.
+
+## Testing and quality assurance
+
+The package defines these checks:
+
+```bash
+pnpm test
+pnpm run typecheck
+pnpm run lint
+pnpm run prisma:validate
+pnpm run build
+```
+
+The previous README stated 46 passing tests, while the historical `docs/PROJECT_STATUS.md` report recorded 25 passing tests on 2026-10-27. Neither count was rerun during this documentation pass. The README therefore does not publish a passing-test badge or claim a current test result. Record the actual command output and commit SHA for each future QA report.
+
+## Installation and local development
+
+Prerequisites: Node.js compatible with the checked-in Next.js version, pnpm 12.8.1, and PostgreSQL when using the database-backed mode.
+
 ```bash
 git clone https://github.com/mghalaosimi-web/mghal-content-os.git
 cd mghal-content-os
-```
-
-### 2. Install Dependencies
-```bash
 pnpm install
-```
-
-### 3. Configure Environment Variables
-Copy the secure template file:
-```bash
 cp .env.example .env
-```
-Open `.env` and configure your credentials:
-```env
-# Server
-PORT=3000
-NODE_ENV="development"
-
-# AI Engine (Google Gemini API)
-GEMINI_API_KEY="AIzaSy..."
-GEMINI_MODEL="gemini-2.5-flash"
-
-# Database (PostgreSQL) - Optional: local fallback is active if omitted
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/mghal_content_os?schema=public"
-
-# Meta Graph API (Facebook & Instagram)
-# FACEBOOK_PAGE_ID="your_page_id"
-# FACEBOOK_PAGE_ACCESS_TOKEN="EAAB..."
-# INSTAGRAM_ACCOUNT_ID="your_instagram_account_id"
-# INSTAGRAM_ACCESS_TOKEN="EAAB..."
-
-# TikTok Content Posting API
-# TIKTOK_ACCESS_TOKEN="act..."
-# TIKTOK_CREATOR_ID="your_creator_id"
+pnpm run dev
 ```
 
-> **Note:** If `GEMINI_API_KEY` is not provided, the system seamlessly uses its high-fidelity internal fallback generator so you can test all features offline without interruption.
+Open `http://localhost:3000`. Configure only the environment values required for the features being exercised. Do not commit `.env` or provider credentials.
 
-### 4. (Optional) Run Local Database with Docker
-If you want to use PostgreSQL locally:
+Optional PostgreSQL setup:
+
 ```bash
 docker compose up -d
 pnpm run prisma:generate
 ```
 
-### 5. Start the Development Server
-```bash
-pnpm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+## Deployment and operations
 
----
+The project is a Next.js application with server-side integrations. Production deployment must provide:
+- A supported Node.js runtime and reproducible pnpm install.
+- A persistent PostgreSQL database and verified Prisma client generation.
+- Server-only AI and social-platform credentials.
+- A public media origin where required by platform APIs.
+- Secure token storage, operational logging and publishing idempotency.
+- A tested fallback policy if PostgreSQL or external providers are unavailable.
 
-## Verification & Commands
+No public production URL is listed here because a current canonical deployment URL was not verified during this review.
 
-| Command | Description |
-| :--- | :--- |
-| `pnpm test` | Run full test suite with Vitest (46 tests passing across 10 suites) |
-| `pnpm run typecheck` | Perform strict TypeScript type checking (`tsc --noEmit`) |
-| `pnpm run lint` | Run ESLint 9 code quality checks |
-| `pnpm run build` | Compile optimized Next.js production build |
-| `pnpm run dev` | Launch local Turbopack development server |
+## Current status and roadmap
 
----
+The owner-approved product status remains **READY — MINOR TASKS REMAINING**.
 
-## End-to-End Workflow
+| Milestone | Status |
+|---|---|
+| M001 — Foundation and database model | Completed per project status documentation |
+| M002 — Gemini adapter and structured generation | Completed per project status documentation |
+| M003 — RTL dashboard and content workflow | Implemented; further QA may remain |
+| M004 — Arabic image rendering | Implemented; further QA may remain |
+| M005 — Meta/TikTok publishing adapters | Implemented in source; live provider acceptance remains environment-dependent |
+| M006 — Commander and scheduling workflow | Documented as implemented; live scheduling acceptance should be rechecked |
+| M007 — FFmpeg video assembly and Arabic subtitle burn-in | In Progress; see [open PR #1](https://github.com/mghalaosimi-web/mghal-content-os/pull/1) |
+| M008 — Advanced audience analytics | Planned |
 
-```mermaid
-graph TD
-    A["👤 User / Owner"] -->|"Arabic Command"| B["⚡ Gemini Commander"]
-    B -->|"Autonomous Scheduling"| C["📅 Scheduler Engine"]
-    C -->|"Generate Content Package"| D["🤖 Gemini 2.5 Flash Engine"]
-    D --> E1["📘 Facebook Variant (Narrative & Discussion)"]
-    D --> E2["📸 Instagram Variant (Aesthetic & Discovery)"]
-    D --> E3["🎵 TikTok Script (3s Hook & Visual Cue)"]
-    D --> F["🎨 RTL Image Studio (Sharp / SVG Vector)"]
-    F --> G["💾 Physical PNG Rendered on Disk"]
-    E1 & E2 & E3 & G --> H["📑 Drafts & Review Library"]
-    H -->|"Human Approval"| I{"Approve or Edit?"}
-    I -->|"Approved"| J["🚀 Publishing Engine"]
-    J --> K1["Facebook Page via Meta Graph API"]
-    J --> K2["Instagram via Content Publishing API"]
-    J --> K3["TikTok via Content Posting API"]
-    J --> L["📊 Immutable Audit Log Recorded"]
-```
+## Known limitations
 
----
-
-## Architecture & Directory Map
-
-```
-mghal-content-os/
-├── docs/                             # Documentation & user manuals
-│   ├── user-guide/images/            # 20 real production screenshots
-│   ├── USER_GUIDE_AR.md              # Comprehensive Arabic visual guide
-│   ├── USER_GUIDE_EN.md              # Comprehensive English visual guide
-│   ├── PROJECT_MASTER_BLUEPRINT.md   # Architectural blueprint
-│   └── PROJECT_STATUS.md             # Execution milestones log
-├── prisma/
-│   └── schema.prisma                 # Database schema (Content, Variants, Media, Audit)
-├── public/
-│   └── generated/images/             # Physical rendered PNG cards
-├── scripts/
-│   └── capture-user-guide.mjs        # Production screenshot automation script
-├── src/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── agent/                # Gemini chat and scheduling endpoints
-│   │   │   ├── content/              # Generation and draft CRUD routes
-│   │   │   ├── media/                # High-res image rendering endpoint
-│   │   │   ├── platforms/            # Account connections and verification
-│   │   │   └── publishing/           # Direct live publishing route
-│   │   ├── layout.tsx                # App root layout with Cairo typography
-│   │   └── page.tsx                  # Single-page multi-tab operational dashboard
-│   ├── components/
-│   │   └── OnboardingGuideModal.tsx  # Step-by-step interactive setup modal
-│   ├── lib/
-│   │   ├── ai/                       # Gemini adapter, schema, and fallback engine
-│   │   ├── config/                   # Zod environment validation
-│   │   └── db/                       # Prisma client wrapper
-│   └── modules/
-│       ├── agent/                    # Commander and autonomous scheduler
-│       ├── content/                  # Business logic and resilient local store
-│       ├── media/                    # Sharp & SVG Arabic RTL card renderer
-│       └── publishing/               # Facebook, Instagram & TikTok publishers
-└── tests/                            # 10 test suites covering all modules
-```
-
----
-
-## Security & Privacy Guarantees
-
-1. **Zero WhatsApp Integration:** The system strictly rejects WhatsApp integration at the database, code, and routing levels. No private messaging channels are exposed or automated.
-2. **Local Credential Seclusion:** All OAuth access tokens, page IDs, and API secrets are stored solely on your machine in `.env` or encrypted local stores. They are never transmitted to external analytics.
-3. **Idempotency Protection:** The autonomous publishing queue incorporates deterministic hash locks to prevent duplicate postings of the same content item.
-4. **Strict Approval Default:** Posts require manual human review by default before live publication, unless the owner explicitly enables `AUTO_APPROVE` in the scheduler agreement.
-
----
-
-## Troubleshooting & FAQ
-
-<details>
-<summary><strong>Q: What happens if I don't provide a Gemini API Key?</strong></summary>
-
-The system features an automatic fallback engine (`local-generator.ts`). It generates high-quality structured Arabic variants with authentic social hooks, media suggestions, and hashtags without making external API calls.
-</details>
-
-<details>
-<summary><strong>Q: How do I obtain a Facebook Page Access Token?</strong></summary>
-
-Click on the **دليل البدء والربط السريع** button in the top navigation header. Select the **Facebook & Meta** tab for direct links to the Meta Graph API Explorer and copy-paste permission requirements (`pages_manage_posts`, `pages_read_engagement`).
-</details>
-
-<details>
-<summary><strong>Q: Can I use this without Docker or PostgreSQL?</strong></summary>
-
-Yes. If PostgreSQL is offline, the system seamlessly activates its built-in `LocalJsonStorage` engine (`data/local-store.json`), allowing drafts, rendered cards, and accounts to persist safely across restarts.
-</details>
-
----
-
-## Roadmap
-
-- [x] **M001:** Foundation, PostgreSQL / Prisma Schema, Strict Environment Validation.
-- [x] **M002:** Google Gemini AI Engine Adapter & Social Prompt Engineering.
-- [x] **M003:** Arabic RTL Content Studio Dashboard & Draft Management.
-- [x] **M004:** Programmatic Arabic Image Studio (Sharp / SVG Vector Renderer).
-- [x] **M005:** Multi-Platform Publishing Engine (Meta Graph API & TikTok API).
-- [x] **M006:** Autonomous Commander & Self-Scheduler with Natural Language Agreements.
-- [ ] **M007:** Automated FFmpeg Video Reel Assembly & Arabic Subtitle Burn-in.
-- [ ] **M008:** Advanced Historical Audience Analytics & Engagement Metrics.
-
----
+- External account publishing cannot be guaranteed without valid provider credentials and permissions.
+- The current README and historical project-status report contain different test counts; the current count is unverified.
+- Database-backed and local JSON fallback behavior must be tested under failure and restart conditions.
+- M007 is not part of the current `main` branch until its PR is reviewed and merged.
+- Security review of token encryption, route authorization and owner-level data isolation remains necessary.
 
 ## License
 
-This project is privately owned and engineered by **M.GH.AL**. All rights reserved.
-Refer to [LICENSE](./LICENSE) if distributed.
+This project is distributed under the MIT License. See [LICENSE](LICENSE). The README and license file should remain consistent; this repository's license file is the authoritative license text.
+
+
+## M.GH.AL Ecosystem
+
+**Part of the M.GH.AL Ecosystem**
+
+Developed and maintained under the M.GH.AL technology ecosystem by Mohammed Ghaleb Alaosimi.
+
+هذا المنتج جزء من منظومة M.GH.AL التقنية، ويُطوَّر ويُدار تحت إشراف محمد غالب العصيمي.
+
+| Ecosystem project | Repository |
+|---|---|
+| DEBWAN LIVE | https://github.com/mghalaosimi-web/debwan-live |
+| Yemen AI | https://github.com/mghalaosimi-web/yemen-ai |
+| M.GH.AL Content Studio | https://github.com/mghalaosimi-web/mghal-content-os |
+
+### Developer & professional links
+- [Official Portfolio](https://mghalaosimi-web.vercel.app)
+- [GitHub Organization](https://github.com/mghalaosimi-web)
+- [LinkedIn](https://www.linkedin.com/in/mohammed-alaosimi-038155443/)
+- [ORCID](https://orcid.org/0009-0000-6007-3170)
+- [Credly](https://www.credly.com/users/mohammed-ghaleb-al-aosimi)
+
