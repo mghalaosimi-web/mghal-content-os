@@ -1,13 +1,14 @@
 import { GoogleGenAI } from '@google/genai';
 import type { AIProvider, ContentGenerationInput, GeneratedContentResult } from '@/lib/ai/types';
 import { generatedContentResultSchema } from '@/lib/ai/schema';
+import { redactText } from '@/lib/security/redaction';
 
 const SYSTEM_INSTRUCTION = `
 أنت محرك الذكاء الاصطناعي لنظام M.GH.AL Content Studio، متخصص في صناعة المحتوى العربي الفاخر والملهم وعالي التأثير.
 مهمتك: تحويل الفكرة أو الموضوع المدخل إلى حزمة محتوى عربية متكاملة مخصصة للمنصات الرقمية.
 
 قواعد صارمة لا تقبل الاستثناء:
-1. اللغة العربية الفصحى الأنيقة والجذابة فقط مع سلامة النحو والإملاء.
+1. اللغة العربية الفصحى الأنيقة والجذابة فقط مع سلامة النحو والإملاء، ودون اختلاق إحصاءات أو عروض أو ادعاءات غير حقيقية.
 2. يجب توليد ثلاث نسخ مخصصة حصراً للمنصات التالية:
    - FACEBOOK: منشور متوسط إلى طويل، سردي أو تفاعلي، يفتح نقاشاً مع الجمهور مع دعوة واضحة للتعليق.
    - INSTAGRAM: كابشن بصري أنيق، نبرة ملهمة، وسوم منتقاة بدقة، ودعوة لحفظ المنشور (Save).
@@ -17,14 +18,53 @@ const SYSTEM_INSTRUCTION = `
 5. يجب أن يكون الرد بصيغة JSON نقية ومطابقة تماماً للهيكل المطلوب.
 `.trim();
 
+const DEFAULT_TIMEOUT_MS = 25_000;
+const MAX_RETRIES = 2;
+
+function isRetryableGeminiError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if (
+    msg.includes('429') ||
+    msg.includes('503') ||
+    msg.includes('502') ||
+    msg.includes('504') ||
+    msg.includes('rate limit') ||
+    msg.includes('temporarily unavailable') ||
+    msg.includes('timeout') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isSafetyBlockError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return msg.includes('safety') || msg.includes('blocked') || msg.includes('prohibited');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class GeminiAdapter implements AIProvider {
   readonly providerName = 'GeminiAdapter';
   private model: string;
   private apiKey?: string;
+  private timeoutMs: number;
+  private maxRetries: number;
 
-  constructor(options?: { model?: string; apiKey?: string }) {
+  constructor(options?: {
+    model?: string;
+    apiKey?: string;
+    timeoutMs?: number;
+    maxRetries?: number;
+  }) {
     this.model = options?.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
     this.apiKey = options?.apiKey || process.env.GEMINI_API_KEY;
+    this.timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxRetries = options?.maxRetries ?? MAX_RETRIES;
   }
 
   public hasValidApiKey(): boolean {
@@ -36,14 +76,12 @@ export class GeminiAdapter implements AIProvider {
   async generateContent(input: ContentGenerationInput): Promise<GeneratedContentResult> {
     const startTime = Date.now();
 
-    // If API key is not configured or placeholder, transparently use the high-quality local fallback generator
     if (!this.hasValidApiKey()) {
       return this.generateSimulatedFallback(input, startTime);
     }
 
-    try {
-      const ai = new GoogleGenAI({ apiKey: this.apiKey });
-      const userPrompt = `
+    const ai = new GoogleGenAI({ apiKey: this.apiKey });
+    const userPrompt = `
 الموضوع / الفكرة الأساسية: ${input.topic}
 نوع المحتوى: ${input.contentType}
 النبرة المطلوبة: ${input.tone || 'تحفيزية، عميقة، ومؤثرة'}
@@ -81,36 +119,76 @@ export class GeminiAdapter implements AIProvider {
   ],
   "suggestedVisualPrompt": "Cinematic minimal landscape, warm ambient lighting, highly detailed, photorealistic 8k"
 }
-      `.trim();
+    `.trim();
 
-      const response = await ai.models.generateContent({
-        model: this.model,
-        contents: userPrompt,
-        config: {
-          responseMimeType: 'application/json',
-          systemInstruction: SYSTEM_INSTRUCTION,
-          temperature: 0.7,
-        },
-      });
+    let lastError: unknown = null;
 
-      const rawText = response.text || '';
-      const cleanedJson = this.extractJson(rawText);
-      const parsedData = JSON.parse(cleanedJson);
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      try {
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: this.model,
+            contents: userPrompt,
+            config: {
+              responseMimeType: 'application/json',
+              systemInstruction: SYSTEM_INSTRUCTION,
+              temperature: 0.7,
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error(`Gemini request timeout after ${this.timeoutMs}ms`)),
+              this.timeoutMs
+            )
+          ),
+        ]);
 
-      const durationMs = Date.now() - startTime;
-      const validated = generatedContentResultSchema.parse({
-        ...parsedData,
-        modelUsed: this.model,
-        mode: 'LIVE_GEMINI',
-        durationMs,
-      });
+        const rawText = response?.text?.trim() || '';
+        if (!rawText) {
+          throw new Error('Empty response received from Gemini model');
+        }
 
-      return validated;
-    } catch (error: unknown) {
-      // Never expose raw API key or internal connection details
-      const errorMsg = (error as Error).message || 'Unknown error occurred during AI generation';
-      throw new Error(`AI generation via Gemini failed: ${errorMsg}`);
+        const cleanedJson = this.extractJson(rawText);
+        let parsedData: Record<string, unknown>;
+        try {
+          parsedData = JSON.parse(cleanedJson) as Record<string, unknown>;
+        } catch {
+          throw new Error('Malformed JSON returned by Gemini model');
+        }
+
+        const durationMs = Date.now() - startTime;
+        const validated = generatedContentResultSchema.parse({
+          ...parsedData,
+          modelUsed: this.model,
+          mode: 'LIVE_GEMINI',
+          durationMs,
+        });
+
+        // Enforce distinct supported platforms (no duplicates, no WhatsApp)
+        const platforms = new Set(validated.variants.map((v) => v.platform));
+        if (platforms.size !== validated.variants.length) {
+          throw new Error('Duplicate platform variants returned by Gemini model');
+        }
+
+        return validated;
+      } catch (error: unknown) {
+        lastError = error;
+        if (isSafetyBlockError(error)) {
+          throw new Error('AI generation via Gemini failed: Content blocked by safety filters');
+        }
+        if (attempt < this.maxRetries && isRetryableGeminiError(error)) {
+          const backoffMs = Math.min(200 * Math.pow(2, attempt), 2000);
+          await sleep(backoffMs);
+          continue;
+        }
+        break;
+      }
     }
+
+    const rawMessage =
+      lastError instanceof Error ? lastError.message : 'Unknown error occurred during AI generation';
+    const safeMessage = redactText(rawMessage);
+    throw new Error(`AI generation via Gemini failed: ${safeMessage}`);
   }
 
   private extractJson(text: string): string {

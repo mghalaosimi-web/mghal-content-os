@@ -1,4 +1,6 @@
 import type { PlatformCredential, PublishRequest, PublishResult } from './types';
+import { validatePublicMediaUrl } from '@/lib/security/url-guard';
+import { redactText } from '@/lib/security/redaction';
 
 export class TikTokPublisher {
   private static readonly API_BASE = 'https://open.tiktokapis.com/v2';
@@ -23,6 +25,7 @@ export class TikTokPublisher {
         headers: {
           Authorization: `Bearer ${accessToken.trim()}`,
         },
+        signal: AbortSignal.timeout(15_000),
       });
       const data = await res.json();
 
@@ -43,7 +46,7 @@ export class TikTokPublisher {
         accountId: user.open_id || user.union_id || 'tiktok-creator',
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         error: `خطأ اتصال بواجهة تيك توك: ${msg}`,
@@ -80,7 +83,16 @@ export class TikTokPublisher {
     let publicImageUrl: string | null = null;
     if (request.imageUrl) {
       if (request.imageUrl.startsWith('http://') || request.imageUrl.startsWith('https://')) {
-        publicImageUrl = request.imageUrl;
+        const check = validatePublicMediaUrl(request.imageUrl);
+        if (!check.valid) {
+          return {
+            success: false,
+            platform: 'TIKTOK',
+            durationMs: Date.now() - startTime,
+            error: check.reason,
+          };
+        }
+        publicImageUrl = check.url;
       } else {
         const publicBase =
           process.env.PUBLIC_IMAGE_BASE_URL ||
@@ -134,6 +146,7 @@ export class TikTokPublisher {
           'Content-Type': 'application/json; charset=UTF-8',
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15_000),
       });
 
       const data = await res.json();
@@ -161,7 +174,7 @@ export class TikTokPublisher {
         rawResponse: data,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         platform: 'TIKTOK',

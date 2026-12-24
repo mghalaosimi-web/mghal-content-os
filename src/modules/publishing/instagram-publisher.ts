@@ -1,4 +1,6 @@
 import type { PlatformCredential, PublishRequest, PublishResult } from './types';
+import { validatePublicMediaUrl } from '@/lib/security/url-guard';
+import { redactText } from '@/lib/security/redaction';
 
 export class InstagramPublisher {
   private static readonly GRAPH_API_VERSION = 'v21.0';
@@ -20,7 +22,7 @@ export class InstagramPublisher {
 
     try {
       const url = `${this.GRAPH_API_BASE}/${encodeURIComponent(accountId.trim())}?fields=id,username,name,profile_picture_url&access_token=${encodeURIComponent(accessToken.trim())}`;
-      const res = await fetch(url, { method: 'GET' });
+      const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000) });
       const data = await res.json();
 
       if (!res.ok || data.error) {
@@ -39,7 +41,7 @@ export class InstagramPublisher {
         accountId: data.id || accountId,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         error: `خطأ اتصال بشبكة إنستغرام: ${msg}`,
@@ -78,7 +80,16 @@ export class InstagramPublisher {
     let publicImageUrl: string | null = null;
     if (request.imageUrl) {
       if (request.imageUrl.startsWith('http://') || request.imageUrl.startsWith('https://')) {
-        publicImageUrl = request.imageUrl;
+        const check = validatePublicMediaUrl(request.imageUrl);
+        if (!check.valid) {
+          return {
+            success: false,
+            platform: 'INSTAGRAM',
+            durationMs: Date.now() - startTime,
+            error: check.reason,
+          };
+        }
+        publicImageUrl = check.url;
       } else {
         const publicBase =
           process.env.PUBLIC_IMAGE_BASE_URL ||
@@ -114,6 +125,7 @@ export class InstagramPublisher {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: containerParams.toString(),
+        signal: AbortSignal.timeout(15_000),
       });
       const containerData = await containerRes.json();
 
@@ -150,6 +162,7 @@ export class InstagramPublisher {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: publishParams.toString(),
+          signal: AbortSignal.timeout(15_000),
         }
       );
       const publishData = await publishRes.json();
@@ -179,7 +192,7 @@ export class InstagramPublisher {
         rawResponse: publishData,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         platform: 'INSTAGRAM',

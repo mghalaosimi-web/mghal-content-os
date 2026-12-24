@@ -1,5 +1,7 @@
 import type { PlatformType } from '@/types';
+import { ContentStorage } from '@/modules/content/storage';
 import { LocalJsonStorage } from '@/modules/content/local-store';
+import { redactText, redactUnknown } from '@/lib/security/redaction';
 import { FacebookPublisher } from './facebook-publisher';
 import { InstagramPublisher } from './instagram-publisher';
 import { TikTokPublisher } from './tiktok-publisher';
@@ -17,6 +19,9 @@ export class PublisherService {
     'TIKTOK',
   ];
 
+  // In-flight lock keyed by `${contentItemId}:${platform}` to prevent concurrent double-publish
+  private static readonly activePublishes = new Set<string>();
+
   /**
    * Helper to retrieve credential either from local storage or environment variables
    */
@@ -25,7 +30,7 @@ export class PublisherService {
       throw new Error('منصة WHATSAPP غير مدعومة ومحظورة نهائياً.');
     }
 
-    // 1. Check local storage
+    // 1. Check encrypted local credential store
     const stored = LocalJsonStorage.getConnectedAccountByPlatform(platform);
     if (stored && stored.accessToken) {
       return stored;
@@ -79,7 +84,7 @@ export class PublisherService {
   }
 
   /**
-   * Get connection status for all allowed platforms
+   * Get connection status for all allowed platforms (never returns tokens/secrets)
    */
   static async getAccountStatuses(): Promise<AccountConnectionStatus[]> {
     const statuses: AccountConnectionStatus[] = [];
@@ -153,18 +158,16 @@ export class PublisherService {
     }
 
     if (!verifyResult.success) {
-      LocalJsonStorage.addAuditLog({
-        id: `audit-${Date.now()}`,
+      const safeErr = redactText(verifyResult.error || 'فشل التحقق من الحساب.');
+      await ContentStorage.recordAudit({
         action: 'ACCOUNT_VERIFICATION_FAILED',
         entityType: 'PlatformCredential',
         entityId: platform,
-        status: 'FAILED',
-        durationMs: null,
+        status: 'FAILURE',
         errorCode: 'VERIFY_ERROR',
-        metadata: { platform, error: verifyResult.error },
-        createdAt: new Date(),
+        metadata: { platform, error: safeErr },
       });
-      return { success: false, error: verifyResult.error };
+      return { success: false, error: safeErr };
     }
 
     const finalAccountName =
@@ -186,16 +189,12 @@ export class PublisherService {
 
     LocalJsonStorage.saveConnectedAccount(credential);
 
-    LocalJsonStorage.addAuditLog({
-      id: `audit-${Date.now()}`,
+    await ContentStorage.recordAudit({
       action: 'ACCOUNT_CONNECTED',
       entityType: 'PlatformCredential',
       entityId: platform,
       status: 'SUCCESS',
-      durationMs: null,
-      errorCode: null,
       metadata: { platform, accountName: finalAccountName, accountId: finalAccountId },
-      createdAt: new Date(),
     });
 
     return {
@@ -207,26 +206,23 @@ export class PublisherService {
   /**
    * Disconnect a platform account
    */
-  static disconnectAccount(platform: PlatformType): boolean {
+  static async disconnectAccount(platform: PlatformType): Promise<boolean> {
     const success = LocalJsonStorage.deleteConnectedAccount(platform);
     if (success) {
-      LocalJsonStorage.addAuditLog({
-        id: `audit-${Date.now()}`,
+      await ContentStorage.recordAudit({
         action: 'ACCOUNT_DISCONNECTED',
         entityType: 'PlatformCredential',
         entityId: platform,
         status: 'SUCCESS',
-        durationMs: null,
-        errorCode: null,
         metadata: { platform },
-        createdAt: new Date(),
       });
     }
     return success;
   }
 
   /**
-   * Publish a post variant live to the specified platform
+   * Publish a post variant live to the specified platform.
+   * Uses unified ContentStorage, prevents concurrent double-publish, and redacts provider responses.
    */
   static async publishLive(request: PublishRequest): Promise<PublishResult> {
     const { platform, contentItemId } = request;
@@ -240,101 +236,123 @@ export class PublisherService {
       };
     }
 
-    const cred = this.getCredential(platform);
-    if (!cred || !cred.isActive) {
-      const errorMsg = `حساب منصة ${platform} غير مربوط حالياً. يرجى إدخال بيانات الاعتماد وتصريح الوصول (Access Token) في تبويب "ربط الحسابات" أولاً.`;
-      
-      LocalJsonStorage.addAuditLog({
-        id: `audit-${Date.now()}`,
-        action: 'REAL_PUBLISH_FAILED',
-        entityType: 'PlatformVariant',
-        entityId: `${contentItemId}-${platform}`,
-        status: 'FAILED',
-        durationMs: 0,
-        errorCode: 'CREDENTIAL_MISSING',
-        metadata: { platform, contentItemId, error: errorMsg },
-        createdAt: new Date(),
-      });
-
+    const lockKey = `${contentItemId}:${platform}`;
+    if (this.activePublishes.has(lockKey)) {
       return {
         success: false,
         platform,
         durationMs: 0,
-        error: errorMsg,
+        error: 'عملية النشر لهذا المنشور على هذه المنصة قيد التنفيذ حالياً.',
       };
     }
 
-    let result: PublishResult;
+    this.activePublishes.add(lockKey);
 
-    if (platform === 'FACEBOOK') {
-      result = await FacebookPublisher.publish(request, cred);
-    } else if (platform === 'INSTAGRAM') {
-      result = await InstagramPublisher.publish(request, cred);
-    } else if (platform === 'TIKTOK') {
-      result = await TikTokPublisher.publish(request, cred);
-    } else {
-      result = {
-        success: false,
-        platform,
-        durationMs: 0,
-        error: `المنصة ${platform} غير مدعومة.`,
-      };
-    }
+    try {
+      const cred = this.getCredential(platform);
+      if (!cred || !cred.isActive) {
+        const errorMsg = `حساب منصة ${platform} غير مربوط حالياً. يرجى إدخال بيانات الاعتماد وتصريح الوصول (Access Token) في تبويب "ربط الحسابات" أولاً.`;
 
-    // Update variant status in persistent storage
-    if (result.success) {
-      LocalJsonStorage.updateVariant(contentItemId, platform, {
-        status: 'PUBLISHED',
-      });
+        await ContentStorage.recordAudit({
+          action: 'REAL_PUBLISH_FAILED',
+          entityType: 'PlatformVariant',
+          entityId: `${contentItemId}-${platform}`,
+          status: 'FAILURE',
+          durationMs: 0,
+          errorCode: 'CREDENTIAL_MISSING',
+          metadata: { platform, contentItemId, error: errorMsg },
+        });
 
-      // Check if all variants for this item are published
-      const item = LocalJsonStorage.getContentById(contentItemId);
-      if (item) {
-        const allPublished = item.platformVariants.every((v) => v.status === 'PUBLISHED');
-        if (allPublished) {
-          LocalJsonStorage.updateContentStatus(contentItemId, 'PUBLISHED');
-        }
+        return {
+          success: false,
+          platform,
+          durationMs: 0,
+          error: errorMsg,
+        };
       }
 
-      LocalJsonStorage.addAuditLog({
-        id: `audit-${Date.now()}`,
-        action: 'REAL_PUBLISH_SUCCESS',
+      await ContentStorage.recordAudit({
+        action: 'REAL_PUBLISH_ATTEMPTED',
         entityType: 'PlatformVariant',
         entityId: `${contentItemId}-${platform}`,
-        status: 'SUCCESS',
-        durationMs: result.durationMs,
-        errorCode: null,
-        metadata: {
-          platform,
-          contentItemId,
-          platformPostId: result.platformPostId,
-          postUrl: result.postUrl,
-        },
-        createdAt: new Date(),
-      });
-    } else {
-      LocalJsonStorage.updateVariant(contentItemId, platform, {
-        status: 'FAILED',
+        status: 'INFO',
+        metadata: { platform, contentItemId },
       });
 
-      LocalJsonStorage.addAuditLog({
-        id: `audit-${Date.now()}`,
-        action: 'REAL_PUBLISH_FAILED',
-        entityType: 'PlatformVariant',
-        entityId: `${contentItemId}-${platform}`,
-        status: 'FAILED',
-        durationMs: result.durationMs,
-        errorCode: 'PUBLISH_API_ERROR',
-        metadata: {
+      let result: PublishResult;
+
+      if (platform === 'FACEBOOK') {
+        result = await FacebookPublisher.publish(request, cred);
+      } else if (platform === 'INSTAGRAM') {
+        result = await InstagramPublisher.publish(request, cred);
+      } else if (platform === 'TIKTOK') {
+        result = await TikTokPublisher.publish(request, cred);
+      } else {
+        result = {
+          success: false,
           platform,
-          contentItemId,
-          error: result.error,
-          rawResponse: result.rawResponse,
-        },
-        createdAt: new Date(),
-      });
+          durationMs: 0,
+          error: `المنصة ${platform} غير مدعومة.`,
+        };
+      }
+
+      // Redact any sensitive data from error/rawResponse before returning or logging
+      const sanitizedResult: PublishResult = {
+        ...result,
+        error: result.error ? redactText(result.error) : undefined,
+        rawResponse: undefined,
+      };
+
+      if (result.success) {
+        await ContentStorage.updateVariant(contentItemId, platform, {
+          status: 'PUBLISHED',
+        });
+
+        const item = await ContentStorage.getById(contentItemId);
+        if (item) {
+          const allPublished = item.platformVariants.every((v) => v.status === 'PUBLISHED');
+          if (allPublished) {
+            await ContentStorage.updateStatus(contentItemId, 'PUBLISHED');
+          }
+        }
+
+        await ContentStorage.recordAudit({
+          action: 'REAL_PUBLISH_SUCCESS',
+          entityType: 'PlatformVariant',
+          entityId: `${contentItemId}-${platform}`,
+          status: 'SUCCESS',
+          durationMs: result.durationMs,
+          metadata: {
+            platform,
+            contentItemId,
+            platformPostId: result.platformPostId,
+            postUrl: result.postUrl,
+          },
+        });
+      } else {
+        await ContentStorage.updateVariant(contentItemId, platform, {
+          status: 'FAILED',
+        });
+
+        await ContentStorage.recordAudit({
+          action: 'REAL_PUBLISH_FAILED',
+          entityType: 'PlatformVariant',
+          entityId: `${contentItemId}-${platform}`,
+          status: 'FAILURE',
+          durationMs: result.durationMs,
+          errorCode: 'PUBLISH_API_ERROR',
+          metadata: {
+            platform,
+            contentItemId,
+            error: sanitizedResult.error,
+            providerSummary: redactUnknown(result.rawResponse),
+          },
+        });
+      }
+
+      return sanitizedResult;
+    } finally {
+      this.activePublishes.delete(lockKey);
     }
-
-    return result;
   }
 }

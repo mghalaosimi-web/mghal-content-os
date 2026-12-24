@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import crypto from 'node:crypto';
+import { resolveSafePathInsideDir, sanitizeFileIdentifier } from '@/lib/security/url-guard';
 
 export type AspectRatio = '1:1' | '4:5' | '9:16';
 export type StudioTheme = 'emerald-dark' | 'royal-gold' | 'midnight-teal' | 'minimal-slate';
@@ -439,11 +440,21 @@ export class ImageRenderer {
 
     const uniqueId = crypto.randomBytes(4).toString('hex');
     const safeAspect = aspectRatio.replace(':', 'x');
-    const fileBaseId = options.id ? options.id : `mghal-${theme}-${Date.now()}-${uniqueId}`;
-    const filename =
-      options.outputFilename || `${fileBaseId}-${safeAspect}.png`;
+    const sanitizedId = options.id ? sanitizeFileIdentifier(options.id) : null;
+    if (options.id && !sanitizedId) {
+      throw new Error('معرف الملف غير صالح ويحتوي على رموز محظورة.');
+    }
+    const fileBaseId = sanitizedId ? sanitizedId : `mghal-${theme}-${Date.now()}-${uniqueId}`;
+    const rawFilename = options.outputFilename || `${fileBaseId}-${safeAspect}.png`;
+    if (options.outputFilename && !/^[a-zA-Z0-9_-]{1,100}\.png$/.test(options.outputFilename)) {
+      throw new Error('اسم ملف الصورة المحدد غير صالح.');
+    }
+    const filename = rawFilename;
 
-    const filePath = path.join(outputDir, filename);
+    const filePath = resolveSafePathInsideDir(outputDir, filename);
+    if (!filePath) {
+      throw new Error('تم حظر مسار حفظ غير آمن للصورة.');
+    }
     await fs.promises.writeFile(filePath, buffer);
 
     const publicUrl = `/generated/images/${filename}`;

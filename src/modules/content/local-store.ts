@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { decryptSecret, encryptSecret } from '@/lib/security/crypto';
 import type { ContentStatus, ContentType, PlatformType, VariantStatus } from '@/types';
 import type { AutomationRule, ScheduledPublishJob } from '@/modules/agent/types';
 
@@ -319,7 +321,9 @@ export class LocalJsonStorage {
   private static writeData(data: LocalDatabaseSchema): void {
     this.ensureInitialized();
     data.lastUpdated = new Date().toISOString();
-    fs.writeFileSync(this.filePath, JSON.stringify(data, null, 2), 'utf-8');
+    const tmpFile = `${this.filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmpFile, this.filePath);
   }
 
   // --- Content Items ---
@@ -544,16 +548,27 @@ export class LocalJsonStorage {
 
   // --- Connected Platform Accounts (Real Live Publishing) ---
 
+  private static hydrateCredential(
+    cred: import('@/modules/publishing/types').PlatformCredential
+  ): import('@/modules/publishing/types').PlatformCredential {
+    return {
+      ...cred,
+      accessToken: cred.accessToken ? decryptSecret(cred.accessToken) : cred.accessToken,
+      appSecret: cred.appSecret ? decryptSecret(cred.appSecret) : cred.appSecret,
+    };
+  }
+
   static getConnectedAccounts(): import('@/modules/publishing/types').PlatformCredential[] {
     const data = this.readData();
-    return [...(data.connectedAccounts || [])];
+    return (data.connectedAccounts || []).map((c) => this.hydrateCredential(c));
   }
 
   static getConnectedAccountByPlatform(
     platform: PlatformType
   ): import('@/modules/publishing/types').PlatformCredential | null {
     const data = this.readData();
-    return (data.connectedAccounts || []).find((a) => a.platform === platform && a.isActive) || null;
+    const found = (data.connectedAccounts || []).find((a) => a.platform === platform && a.isActive);
+    return found ? this.hydrateCredential(found) : null;
   }
 
   static saveConnectedAccount(
@@ -563,15 +578,20 @@ export class LocalJsonStorage {
     if (!Array.isArray(data.connectedAccounts)) {
       data.connectedAccounts = [];
     }
+    const persistedCredential: import('@/modules/publishing/types').PlatformCredential = {
+      ...credential,
+      accessToken: credential.accessToken ? encryptSecret(credential.accessToken) : credential.accessToken,
+      appSecret: credential.appSecret ? encryptSecret(credential.appSecret) : credential.appSecret,
+    };
     const index = data.connectedAccounts.findIndex((a) => a.platform === credential.platform);
     if (index >= 0) {
       data.connectedAccounts[index] = {
-        ...credential,
+        ...persistedCredential,
         updatedAt: new Date().toISOString(),
       };
     } else {
       data.connectedAccounts.push({
-        ...credential,
+        ...persistedCredential,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
