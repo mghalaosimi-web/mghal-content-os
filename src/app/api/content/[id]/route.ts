@@ -1,34 +1,69 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ContentStorage } from '@/modules/content/storage';
+import { StorageUnavailableError } from '@/lib/db/prisma';
 import { ContentStatusEnum, PlatformTypeEnum } from '@/lib/validation/content.schema';
+import {
+  guardApiRequest,
+  parseJsonBodySafe,
+  safeErrorJsonResponse,
+  secureJsonResponse,
+} from '@/lib/security/api-guard';
 
-const updateActionSchema = z.object({
-  status: ContentStatusEnum.optional(),
-  platformUpdate: z
-    .object({
-      platform: PlatformTypeEnum,
-      caption: z.string().optional(),
-      hashtags: z.array(z.string()).optional(),
-    })
-    .optional(),
-});
+const idParamSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid content item ID');
+
+const updateActionSchema = z
+  .object({
+    status: ContentStatusEnum.optional(),
+    platformUpdate: z
+      .object({
+        platform: PlatformTypeEnum,
+        caption: z.string().max(5000).optional(),
+        hashtags: z.array(z.string().trim().max(60)).max(30).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine((val) => val.status !== undefined || val.platformUpdate !== undefined, {
+    message: 'At least one update field is required',
+  });
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: false });
+  if (!guard.ok) return guard.response;
+
   try {
     const { id } = await params;
-    const item = await ContentStorage.getById(id);
-
-    if (!item) {
-      return NextResponse.json({ success: false, error: 'Item not found' }, { status: 404 });
+    const validId = idParamSchema.safeParse(id);
+    if (!validId.success) {
+      return secureJsonResponse(
+        { success: false, error: 'معرف المحتوى غير صالح.', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
+      );
     }
 
-    return NextResponse.json({ success: true, data: item });
+    const item = await ContentStorage.getById(validId.data);
+    if (!item) {
+      return secureJsonResponse(
+        { success: false, error: 'Item not found', requestId: guard.requestId },
+        { status: 404 },
+        guard.requestId
+      );
+    }
+
+    return secureJsonResponse({ success: true, data: item }, { status: 200 }, guard.requestId);
   } catch (error: unknown) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 500 });
+    const status = error instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(error, 'فشل استرجاع عنصر المحتوى.', status, guard.requestId);
   }
 }
 
@@ -36,34 +71,60 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: true });
+  if (!guard.ok) return guard.response;
+
   try {
     const { id } = await params;
-    const body = await request.json();
-    const validated = updateActionSchema.safeParse(body);
+    const validId = idParamSchema.safeParse(id);
+    if (!validId.success) {
+      return secureJsonResponse(
+        { success: false, error: 'معرف المحتوى غير صالح.', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
+      );
+    }
 
+    const parsedBody = await parseJsonBodySafe(request, 64 * 1024, guard.requestId);
+    if (!parsedBody.ok) return parsedBody.response;
+
+    const validated = updateActionSchema.safeParse(parsedBody.data);
     if (!validated.success) {
-      return NextResponse.json({ success: false, error: 'Invalid update body' }, { status: 400 });
+      return secureJsonResponse(
+        { success: false, error: 'Invalid update body', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
+      );
     }
 
     let updatedItem = null;
 
     if (validated.data.status) {
-      updatedItem = await ContentStorage.updateStatus(id, validated.data.status);
+      updatedItem = await ContentStorage.updateStatus(validId.data, validated.data.status);
     }
 
     if (validated.data.platformUpdate) {
       const { platform, caption, hashtags } = validated.data.platformUpdate;
-      await ContentStorage.updateVariant(id, platform, { caption, hashtags });
-      updatedItem = await ContentStorage.getById(id);
+      await ContentStorage.updateVariant(validId.data, platform, { caption, hashtags });
+      updatedItem = await ContentStorage.getById(validId.data);
     }
 
     if (!updatedItem) {
-      return NextResponse.json({ success: false, error: 'Item not found or update failed' }, { status: 404 });
+      return secureJsonResponse(
+        { success: false, error: 'Item not found or update failed', requestId: guard.requestId },
+        { status: 404 },
+        guard.requestId
+      );
     }
 
-    return NextResponse.json({ success: true, data: updatedItem });
+    return secureJsonResponse(
+      { success: true, data: updatedItem },
+      { status: 200 },
+      guard.requestId
+    );
   } catch (error: unknown) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 500 });
+    const status = error instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(error, 'فشل تحديث عنصر المحتوى.', status, guard.requestId);
   }
 }
 
@@ -71,16 +132,36 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: true });
+  if (!guard.ok) return guard.response;
+
   try {
     const { id } = await params;
-    const success = await ContentStorage.delete(id);
-
-    if (!success) {
-      return NextResponse.json({ success: false, error: 'Item not found' }, { status: 404 });
+    const validId = idParamSchema.safeParse(id);
+    if (!validId.success) {
+      return secureJsonResponse(
+        { success: false, error: 'معرف المحتوى غير صالح.', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
+      );
     }
 
-    return NextResponse.json({ success: true, message: 'Item deleted successfully' });
+    const success = await ContentStorage.delete(validId.data);
+    if (!success) {
+      return secureJsonResponse(
+        { success: false, error: 'Item not found', requestId: guard.requestId },
+        { status: 404 },
+        guard.requestId
+      );
+    }
+
+    return secureJsonResponse(
+      { success: true, message: 'Item deleted successfully' },
+      { status: 200 },
+      guard.requestId
+    );
   } catch (error: unknown) {
-    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 500 });
+    const status = error instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(error, 'فشل حذف عنصر المحتوى.', status, guard.requestId);
   }
 }
