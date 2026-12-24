@@ -12,6 +12,7 @@ import type {
 } from '@/modules/agent/types';
 import type { AccountConnectionStatus } from '@/modules/publishing/types';
 import { OnboardingGuideModal } from '@/components/OnboardingGuideModal';
+import { OwnerAuthGate } from '@/components/OwnerAuthGate';
 
 type ActiveTab = 'COMMANDER' | 'IMAGE_STUDIO' | 'DRAFTS' | 'CONNECTED_ACCOUNTS' | 'AUDIT_LOGS' | 'SYSTEM_HEALTH';
 
@@ -93,6 +94,8 @@ interface GeneratedImageState {
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('COMMANDER');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [authState, setAuthState] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
+  const [authConfigured, setAuthConfigured] = useState(true);
 
   // AI & Commander Status
   const [aiStatus, setAiStatus] = useState<AIConnectionStatus>('AWAITING_GEMINI_KEY');
@@ -261,8 +264,44 @@ export default function HomePage() {
     }
   }, []);
 
-  // Initial load
+  // Check owner session first
   useEffect(() => {
+    let isMounted = true;
+    const checkSession = async () => {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!isMounted) return;
+        setAuthConfigured(data?.configured !== false);
+        setAuthState(data?.authenticated ? 'authenticated' : 'unauthenticated');
+      } catch {
+        if (!isMounted) return;
+        setAuthState('unauthenticated');
+      }
+    };
+    void checkSession();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setAuthState('unauthenticated');
+      setContentList([]);
+      setMediaGallery([]);
+      setConnectedAccounts([]);
+      setAuditLogs([]);
+      setActiveRule(null);
+      setScheduledJobs([]);
+    }
+  };
+
+  // Initial load (only after owner authentication)
+  useEffect(() => {
+    if (authState !== 'authenticated') return;
     let isMounted = true;
     const init = async () => {
       try {
@@ -307,10 +346,11 @@ export default function HomePage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [authState]);
 
   // Tab switch refresher
   useEffect(() => {
+    if (authState !== 'authenticated') return;
     let isMounted = true;
     const refreshTab = async () => {
       if (activeTab === 'COMMANDER') {
@@ -352,7 +392,7 @@ export default function HomePage() {
     return () => {
       isMounted = false;
     };
-  }, [activeTab, statusFilter]);
+  }, [activeTab, statusFilter, authState]);
 
   // Send message to Gemini Commander
   const handleSendChat = async (presetText?: string) => {
@@ -668,6 +708,26 @@ export default function HomePage() {
     return item.title.toLowerCase().includes(q) || (item.topic && item.topic.toLowerCase().includes(q));
   });
 
+  if (authState === 'checking') {
+    return (
+      <main
+        dir="rtl"
+        className="min-h-screen flex items-center justify-center bg-[#070b12] text-zinc-300 font-['Cairo',sans-serif]"
+      >
+        <p className="text-sm">جارٍ التحقق من جلسة المالك...</p>
+      </main>
+    );
+  }
+
+  if (authState !== 'authenticated') {
+    return (
+      <OwnerAuthGate
+        configured={authConfigured}
+        onAuthenticated={() => setAuthState('authenticated')}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#070b12] text-zinc-100 font-['Cairo',sans-serif] selection:bg-emerald-500/30 selection:text-emerald-200">
       {/* Top Header & Navigation */}
@@ -683,6 +743,13 @@ export default function HomePage() {
                 <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                   Autonomous Agent
                 </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center px-2.5 py-0.5 rounded text-[11px] font-semibold bg-slate-800/80 text-zinc-300 border border-slate-700 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/40 transition-colors"
+                >
+                  تسجيل الخروج
+                </button>
               </div>
               <p className="text-xs text-zinc-400">وكيل Gemini التنفيذي والمجدول الذاتي واستوديو الصور العربية</p>
             </div>
