@@ -157,12 +157,6 @@ export default function PublicLandingPage() {
               >
                 {ar ? 'استكشف القدرات' : 'Explore Features'}
               </a>
-              <Link
-                href="/app"
-                className="inline-flex min-h-[48px] items-center rounded-lg border border-[#B48A3E]/50 px-5 text-sm font-semibold text-[#8A6421]"
-              >
-                {ar ? 'دخول لوحة الإدارة' : 'Admin Console'}
-              </Link>
             </div>
           </div>
 
