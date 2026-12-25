@@ -201,6 +201,8 @@ export async function GET(
       });
       const tokenJson = (await tokenRes.json().catch(() => null)) as {
         access_token?: string;
+        refresh_token?: string;
+        expires_in?: number;
         open_id?: string;
       } | null;
 
@@ -208,10 +210,17 @@ export async function GET(
         return redirectWithStatus(baseUrl, { oauth: 'error', platform, reason: 'token_exchange_failed' });
       }
 
+      const expiresAt =
+        typeof tokenJson.expires_in === 'number' && tokenJson.expires_in > 0
+          ? new Date(Date.now() + tokenJson.expires_in * 1000).toISOString()
+          : undefined;
+
       const saved = await PublisherService.saveAndVerifyCredential({
         platform: 'TIKTOK',
         accountId: tokenJson.open_id || '',
         accessToken: tokenJson.access_token,
+        refreshToken: tokenJson.refresh_token?.trim() || undefined,
+        expiresAt,
         appId: clientKey,
       });
       if (!saved.success) {

@@ -120,11 +120,13 @@ export class PublisherService {
     platform: PlatformType;
     accountId?: string;
     accessToken: string;
+    refreshToken?: string;
+    expiresAt?: string;
     accountName?: string;
     appId?: string;
     appSecret?: string;
   }): Promise<{ success: boolean; accountName?: string; error?: string }> {
-    const { platform, accountId, accessToken, appId, appSecret } = params;
+    const { platform, accountId, accessToken, refreshToken, expiresAt, appId, appSecret } = params;
 
     if (platform === ('WHATSAPP' as PlatformType)) {
       return { success: false, error: 'منصة WHATSAPP محظورة في هذا النظام.' };
@@ -179,6 +181,8 @@ export class PublisherService {
       accountName: finalAccountName,
       accountId: finalAccountId,
       accessToken: accessToken.trim(),
+      ...(refreshToken?.trim() ? { refreshToken: refreshToken.trim() } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
       appId: appId?.trim(),
       appSecret: appSecret?.trim(),
       isActive: true,
