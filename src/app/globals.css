@@ -3,6 +3,7 @@
 :root {
   --bg-canvas: #F4F6F9;
   --bg-surface: #FFFFFF;
+  --bg-surface-muted: #F8FAFC;
   --navy-950: #09121E;
   --navy-900: #0F1C2E;
   --navy-800: #162842;
@@ -12,6 +13,20 @@
   --border-subtle: #E2E8F0;
   --text-primary: #0F172A;
   --text-secondary: #475569;
+  --text-muted: #64748B;
+  --success: #047857;
+  --warning: #B45309;
+  --error: #B91C1C;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0B1320;
+  --bg-surface: #111D30;
+  --bg-surface-muted: #16253D;
+  --border-subtle: #243652;
+  --text-primary: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
 }
 
 body {
@@ -21,11 +36,16 @@ body {
   overflow-x: hidden;
 }
 
+:focus-visible {
+  outline: 2px solid var(--gold-500);
+  outline-offset: 2px;
+}
+
 .exec-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  box-shadow: 0 1px 3px rgba(15, 28, 46, 0.04), 0 1px 2px rgba(15, 28, 46, 0.02);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 28, 46, 0.04);
 }
 
 .exec-kpi-card {
@@ -52,17 +72,26 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 12px);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #F1F5F9;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #94A3B8;
   border-radius: 999px;
 }
 
