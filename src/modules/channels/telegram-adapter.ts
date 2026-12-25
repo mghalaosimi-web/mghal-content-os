@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readJsonFileSafe, removeJsonFileSafe, writeJsonFileSafe } from '@/lib/storage/serverless-json-store';
 import { encryptSecret, decryptSecret } from '@/lib/security/crypto';
 import { redactText } from '@/lib/security/redaction';
 
@@ -19,16 +18,21 @@ interface StoredTelegramRecord {
   connectedAt: string;
 }
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'telegram-channel.json');
-
 function readStored(): StoredTelegramRecord | null {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) as StoredTelegramRecord;
-    return raw?.encryptedToken ? raw : null;
-  } catch {
-    return null;
+  const raw = readJsonFileSafe<StoredTelegramRecord | null>('telegram-channel.json', null);
+  if (raw?.encryptedToken) return raw;
+  const envToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const envChannel = process.env.TELEGRAM_CHANNEL_ID?.trim();
+  if (envToken && envChannel) {
+    return {
+      encryptedToken: encryptSecret(envToken),
+      botUsername: process.env.TELEGRAM_BOT_USERNAME?.trim() || '@mghal_bot',
+      botName: 'M.GH.AL Telegram Bot (Env)',
+      defaultChannelId: envChannel,
+      connectedAt: new Date().toISOString(),
+    };
   }
+  return null;
 }
 
 export class TelegramChannelAdapter {
@@ -88,8 +92,7 @@ export class TelegramChannelAdapter {
         connectedAt: new Date().toISOString(),
       };
 
-      fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-      fs.writeFileSync(DATA_FILE, JSON.stringify(record, null, 2), 'utf8');
+      writeJsonFileSafe('telegram-channel.json', record);
 
       return {
         success: true,
@@ -105,12 +108,7 @@ export class TelegramChannelAdapter {
   }
 
   static disconnect(): boolean {
-    try {
-      if (fs.existsSync(DATA_FILE)) fs.unlinkSync(DATA_FILE);
-      return true;
-    } catch {
-      return false;
-    }
+    return removeJsonFileSafe('telegram-channel.json');
   }
 
   static async publishMessage(params: {

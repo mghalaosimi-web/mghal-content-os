@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readJsonFileSafe, writeJsonFileSafe } from '@/lib/storage/serverless-json-store';
 import { z } from 'zod';
 import {
   guardApiRequest,
@@ -20,7 +19,7 @@ export interface ArabicBusinessBrainProfile {
   updatedAt: string;
 }
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'arabic-business-brain.json');
+
 
 const DEFAULT_PROFILE: ArabicBusinessBrainProfile = {
   businessName: 'M.GH.AL Content Studio',
@@ -36,13 +35,8 @@ const DEFAULT_PROFILE: ArabicBusinessBrainProfile = {
 };
 
 function readProfile(): ArabicBusinessBrainProfile {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return DEFAULT_PROFILE;
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) as Partial<ArabicBusinessBrainProfile>;
-    return { ...DEFAULT_PROFILE, ...raw };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
+  const raw = readJsonFileSafe<Partial<ArabicBusinessBrainProfile>>('arabic-business-brain.json', {});
+  return { ...DEFAULT_PROFILE, ...raw };
 }
 
 const profileSchema = z
@@ -90,8 +84,7 @@ export async function PUT(request: Request) {
     ...validation.data,
     updatedAt: new Date().toISOString(),
   };
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(saved, null, 2), 'utf8');
+  writeJsonFileSafe('arabic-business-brain.json', saved);
 
   return secureJsonResponse(
     {

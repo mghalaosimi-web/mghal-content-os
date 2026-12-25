@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readJsonFileSafe, removeJsonFileSafe, writeJsonFileSafe } from '@/lib/storage/serverless-json-store';
 import { encryptSecret, decryptSecret } from '@/lib/security/crypto';
 import { redactText } from '@/lib/security/redaction';
 
@@ -11,16 +10,21 @@ interface StoredWhatsAppRecord {
   connectedAt: string;
 }
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'whatsapp-cloud.json');
-
 function readStored(): StoredWhatsAppRecord | null {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) as StoredWhatsAppRecord;
-    return raw?.encryptedToken ? raw : null;
-  } catch {
-    return null;
+  const raw = readJsonFileSafe<StoredWhatsAppRecord | null>('whatsapp-cloud.json', null);
+  if (raw?.encryptedToken) return raw;
+  const envPhone = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const envToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  if (envPhone && envToken) {
+    return {
+      phoneNumberId: envPhone,
+      businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() || 'waba-env',
+      displayName: 'WhatsApp Business Cloud (Env)',
+      encryptedToken: encryptSecret(envToken),
+      connectedAt: new Date().toISOString(),
+    };
   }
+  return null;
 }
 
 export class WhatsAppCloudAdapter {
@@ -88,18 +92,12 @@ export class WhatsAppCloudAdapter {
       encryptedToken: encryptSecret(params.accessToken.trim()),
       connectedAt: new Date().toISOString(),
     };
-    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-    fs.writeFileSync(DATA_FILE, JSON.stringify(record, null, 2), 'utf8');
+    writeJsonFileSafe('whatsapp-cloud.json', record);
     return { success: true, displayName: record.displayName };
   }
 
   static disconnect(): boolean {
-    try {
-      if (fs.existsSync(DATA_FILE)) fs.unlinkSync(DATA_FILE);
-      return true;
-    } catch {
-      return false;
-    }
+    return removeJsonFileSafe('whatsapp-cloud.json');
   }
 
   static async sendServiceReply(params: {

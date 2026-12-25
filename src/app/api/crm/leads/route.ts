@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { readJsonFileSafe, writeJsonFileSafe } from '@/lib/storage/serverless-json-store';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { ContentStorage } from '@/modules/content/storage';
@@ -27,21 +26,13 @@ export interface LeadRecord {
   updatedAt: string;
 }
 
-const DATA_FILE = path.join(process.cwd(), 'data', 'crm-leads.json');
-
 function loadLeads(): LeadRecord[] {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return [];
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    return Array.isArray(raw) ? (raw as LeadRecord[]) : [];
-  } catch {
-    return [];
-  }
+  const raw = readJsonFileSafe<LeadRecord[]>('crm-leads.json', []);
+  return Array.isArray(raw) ? raw : [];
 }
 
 function saveLeads(leads: LeadRecord[]) {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(leads, null, 2), 'utf8');
+  writeJsonFileSafe('crm-leads.json', leads);
 }
 
 const createLeadSchema = z
