@@ -56,6 +56,383 @@ enum AuditStatus {
   INFO
 }
 
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MANAGER
+  EDITOR
+  PUBLISHER
+  ANALYST
+  SUPPORT_AGENT
+}
+
+enum PlanTier {
+  FREE
+  CREATOR
+  BUSINESS
+  AGENCY
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELLED
+}
+
+enum ChannelKind {
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+  TELEGRAM
+  WHATSAPP
+}
+
+enum ConversationStatus {
+  OPEN
+  PENDING
+  RESOLVED
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum PublishJobStatus {
+  QUEUED
+  LOCKED
+  PROCESSING
+  PUBLISHED
+  FAILED
+  DEAD_LETTER
+  CANCELLED
+}
+
+model Organization {
+  id         String      @id @default(cuid())
+  name       String
+  slug       String      @unique
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  workspaces Workspace[]
+
+  @@map("organizations")
+}
+
+model User {
+  id            String                @id @default(cuid())
+  email         String                @unique
+  fullName      String
+  passwordHash  String
+  emailVerified Boolean               @default(false)
+  preferredLang String                @default("ar")
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  memberships   WorkspaceMembership[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id              String                @id @default(cuid())
+  organizationId  String
+  name            String
+  businessName    String?
+  businessType    String?
+  country         String                @default("YE")
+  timezone        String                @default("Asia/Aden")
+  language        String                @default("ar")
+  onboardingStep  Int                   @default(1)
+  onboardingDone  Boolean               @default(false)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships     WorkspaceMembership[]
+  invitations     WorkspaceInvitation[]
+  subscription    Subscription?
+  usageRecords    UsageRecord[]
+  socialChannels  SocialChannel[]
+  brandProfile    BrandProfile?
+  campaigns       Campaign[]
+  conversations   Conversation[]
+  contacts        Contact[]
+  workflows       Workflow[]
+  agentExecutions AgentExecution[]
+  notifications   Notification[]
+  publishJobs     PublishJob[]
+
+  @@index([organizationId])
+  @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(EDITOR)
+  suspended   Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_memberships")
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(cuid())
+  workspaceId String
+  email       String
+  role        WorkspaceRole @default(EDITOR)
+  tokenHash   String        @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, email])
+  @@map("workspace_invitations")
+}
+
+model Subscription {
+  id               String             @id @default(cuid())
+  workspaceId      String             @unique
+  planTier         PlanTier           @default(FREE)
+  status           SubscriptionStatus @default(ACTIVE)
+  billingInterval  String             @default("monthly")
+  currentPeriodEnd DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  workspace        Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model UsageRecord {
+  id          String    @id @default(cuid())
+  workspaceId String
+  metric      String
+  quantity    Int       @default(1)
+  periodKey   String
+  createdAt   DateTime  @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, metric, periodKey])
+  @@map("usage_records")
+}
+
+model SocialChannel {
+  id               String      @id @default(cuid())
+  workspaceId      String
+  channelKind      ChannelKind
+  externalId       String
+  displayName      String
+  connected        Boolean     @default(false)
+  encryptedToken   String?     @db.Text
+  grantedScopes    String[]    @default([])
+  canPublish       Boolean     @default(false)
+  canMessage       Boolean     @default(false)
+  tokenExpiresAt   DateTime?
+  lastVerifiedAt   DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  workspace        Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, channelKind, externalId])
+  @@index([workspaceId, channelKind])
+  @@map("social_channels")
+}
+
+model BrandProfile {
+  id              String    @id @default(cuid())
+  workspaceId     String    @unique
+  brandName       String
+  description     String?   @db.Text
+  industry        String?
+  targetAudience  String?   @db.Text
+  language        String    @default("ar")
+  tone            String    @default("مؤسسي واضح")
+  dialect         String    @default("العربية الفصحى الميسرة")
+  primaryColor    String    @default("#0F1C2E")
+  accentColor     String    @default("#B48A3E")
+  logoUrl         String?
+  prohibitedWords String[]  @default([])
+  preferredTerms  String[]  @default([])
+  hashtagStrategy String?   @db.Text
+  guidelines      String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("brand_profiles")
+}
+
+model Campaign {
+  id          String         @id @default(cuid())
+  workspaceId String
+  name        String
+  type        String
+  goal        String
+  audience    String?
+  channels    String[]       @default([])
+  status      CampaignStatus @default(DRAFT)
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@map("campaigns")
+}
+
+model Contact {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  name          String
+  channel       ChannelKind
+  handle        String
+  source        String?
+  leadStatus    String         @default("LEAD")
+  tags          String[]       @default([])
+  consentGiven  Boolean        @default(false)
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@index([workspaceId, leadStatus])
+  @@map("contacts")
+}
+
+model Conversation {
+  id          String             @id @default(cuid())
+  workspaceId String
+  contactId   String
+  channel     ChannelKind
+  status      ConversationStatus @default(OPEN)
+  priority    String             @default("NORMAL")
+  assignedTo  String?
+  unreadCount Int                @default(0)
+  tags        String[]           @default([])
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact     Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages    Message[]
+
+  @@index([workspaceId, status])
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderType     String
+  body           String       @db.Text
+  internalNote   Boolean      @default(false)
+  aiSuggested    Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Workflow {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  trigger     String
+  condition   String?
+  action      String
+  enabled     Boolean   @default(true)
+  maxRunsHour Int       @default(20)
+  lastRunAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, enabled])
+  @@map("workflows")
+}
+
+model AgentExecution {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  agentRole       String
+  taskSummary     String
+  status          String    @default("COMPLETED")
+  requiresApprove Boolean   @default(true)
+  approvedBy      String?
+  outputSummary   String?   @db.Text
+  createdAt       DateTime  @default(now())
+
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, agentRole])
+  @@map("agent_executions")
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  category    String
+  title       String
+  body        String
+  href        String?
+  read        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, read])
+  @@map("notifications")
+}
+
+model PublishJob {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  contentItemId  String
+  channel        ChannelKind
+  idempotencyKey String           @unique
+  status         PublishJobStatus @default(QUEUED)
+  attempts       Int              @default(0)
+  maxAttempts    Int              @default(3)
+  scheduledFor   DateTime
+  lockedAt       DateTime?
+  lastError      String?
+  providerPostId String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  workspace      Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status, scheduledFor])
+  @@map("publish_jobs")
+}
+
 model ContentItem {
   id          String        @id @default(cuid())
   title       String

@@ -21,6 +21,7 @@ export interface PublishRequest {
   caption: string;
   hashtags: string[];
   imageUrl?: string; // Relative path e.g. /generated/images/... or public absolute URL
+  videoUrl?: string; // Relative path e.g. /generated/videos/... or public absolute URL
   scheduledTime?: string;
 }
 

@@ -1,94 +1,116 @@
-import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { PublisherService } from '@/modules/publishing';
-import type { PlatformType } from '@/types';
+import { StorageUnavailableError } from '@/lib/db/prisma';
+import { PlatformTypeEnum } from '@/lib/validation/content.schema';
+import {
+  guardApiRequest,
+  parseJsonBodySafe,
+  safeErrorJsonResponse,
+  secureJsonResponse,
+} from '@/lib/security/api-guard';
 
-export async function GET() {
+const connectAccountSchema = z
+  .object({
+    platform: PlatformTypeEnum,
+    accountId: z.string().trim().max(120).optional(),
+    accessToken: z.string().trim().min(1, 'رمز تصريح الوصول (Access Token) مطلوب.').max(2048),
+    accountName: z.string().trim().max(120).optional(),
+    appId: z.string().trim().max(120).optional(),
+    appSecret: z.string().trim().max(256).optional(),
+  })
+  .strict();
+
+export async function GET(request: Request) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: false });
+  if (!guard.ok) return guard.response;
+
   try {
     const statuses = await PublisherService.getAccountStatuses();
-    return NextResponse.json({
-      success: true,
-      accounts: statuses,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { success: false, error: msg },
-      { status: 500 }
+    return secureJsonResponse(
+      {
+        success: true,
+        accounts: statuses,
+      },
+      { status: 200 },
+      guard.requestId
     );
+  } catch (err) {
+    const status = err instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(err, 'فشل استرجاع حالة الحسابات المربوطة.', status, guard.requestId);
   }
 }
 
 export async function POST(req: Request) {
+  const guard = guardApiRequest(req, { requireAuth: true, requireCsrf: true });
+  if (!guard.ok) return guard.response;
+
   try {
-    const body = await req.json();
-    const { platform, accountId, accessToken, accountName, appId, appSecret } = body;
+    const parsedBody = await parseJsonBodySafe(req, 16 * 1024, guard.requestId);
+    if (!parsedBody.ok) return parsedBody.response;
 
-    if (!platform || !['FACEBOOK', 'INSTAGRAM', 'TIKTOK'].includes(platform)) {
-      return NextResponse.json(
-        { success: false, error: 'المنصة غير صالحة. المنصات المدعومة: FACEBOOK, INSTAGRAM, TIKTOK فقط.' },
-        { status: 400 }
+    const validation = connectAccountSchema.safeParse(parsedBody.data);
+    if (!validation.success) {
+      return secureJsonResponse(
+        {
+          success: false,
+          error: 'بيانات ربط الحساب غير صالحة. المنصات المدعومة: FACEBOOK, INSTAGRAM, TIKTOK فقط.',
+          requestId: guard.requestId,
+        },
+        { status: 400 },
+        guard.requestId
       );
     }
 
-    if (!accessToken?.trim()) {
-      return NextResponse.json(
-        { success: false, error: 'رمز تصريح الوصول (Access Token) مطلوب.' },
-        { status: 400 }
-      );
-    }
-
-    const result = await PublisherService.saveAndVerifyCredential({
-      platform: platform as PlatformType,
-      accountId,
-      accessToken,
-      accountName,
-      appId,
-      appSecret,
-    });
-
+    const result = await PublisherService.saveAndVerifyCredential(validation.data);
     if (!result.success) {
-      return NextResponse.json(
-        { success: false, error: result.error },
-        { status: 400 }
+      return secureJsonResponse(
+        { success: false, error: result.error, requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      accountName: result.accountName,
-      message: `تم ربط حساب ${platform} والتحقق منه بنجاح!`,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { success: false, error: msg },
-      { status: 500 }
+    return secureJsonResponse(
+      {
+        success: true,
+        accountName: result.accountName,
+        message: `تم ربط حساب ${validation.data.platform} والتحقق منه بنجاح!`,
+      },
+      { status: 200 },
+      guard.requestId
     );
+  } catch (err) {
+    const status = err instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(err, 'فشل حفظ بيانات ربط الحساب.', status, guard.requestId);
   }
 }
 
 export async function DELETE(req: Request) {
+  const guard = guardApiRequest(req, { requireAuth: true, requireCsrf: true });
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
-    const platform = searchParams.get('platform') as PlatformType;
-
-    if (!platform || !['FACEBOOK', 'INSTAGRAM', 'TIKTOK'].includes(platform)) {
-      return NextResponse.json(
-        { success: false, error: 'المنصة غير صالحة.' },
-        { status: 400 }
+    const parsedPlatform = PlatformTypeEnum.safeParse(searchParams.get('platform'));
+    if (!parsedPlatform.success) {
+      return secureJsonResponse(
+        { success: false, error: 'المنصة غير صالحة.', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
       );
     }
 
-    const success = PublisherService.disconnectAccount(platform);
-    return NextResponse.json({
-      success,
-      message: `تم إلغاء ربط منصة ${platform}.`,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { success: false, error: msg },
-      { status: 500 }
+    const success = await PublisherService.disconnectAccount(parsedPlatform.data);
+    return secureJsonResponse(
+      {
+        success,
+        message: `تم إلغاء ربط منصة ${parsedPlatform.data}.`,
+      },
+      { status: 200 },
+      guard.requestId
     );
+  } catch (err) {
+    const status = err instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(err, 'فشل إلغاء ربط الحساب.', status, guard.requestId);
   }
 }

@@ -1,18 +1,26 @@
 import type { Metadata } from 'next';
-import { Cairo } from 'next/font/google';
+import { IBM_Plex_Sans_Arabic, Inter } from 'next/font/google';
+import { UiPreferencesProvider } from '@/components/shell/UiPreferencesContext';
 import './globals.css';
 
-const cairo = Cairo({
+const ibmArabic = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
-  variable: '--font-cairo',
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-ibm-arabic',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'M.GH.AL Content Studio — نظام أتمتة المحتوى بالذكاء الاصطناعي',
+  title: 'M.GH.AL Content OS — نظام تشغيل المحتوى والتجارة العربي',
   description:
-    'نظام شخصي ذكي لأتمتة إنتاج المحتوى العربي وإدارته وجدولته ونشره على منصات التواصل الاجتماعي الرسمية.',
+    'منصة عربية متعددة المساحات لإدارة المحتوى والنشر والصندوق الوارد والوكلاء الأذكياء والأتمتة بأقل تكلفة تشغيلية.',
 };
 
 export default function RootLayout({
@@ -21,9 +29,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className="dark">
-      <body className={`${cairo.variable} min-h-screen bg-[#070b12] text-zinc-100 font-['Cairo',sans-serif] selection:bg-emerald-500/30 selection:text-emerald-200 antialiased`}>
-        {children}
+    <html lang="ar" dir="rtl" className={`${ibmArabic.variable} ${inter.variable}`}>
+      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased selection:bg-[#1B365D]/15 selection:text-[#0F1C2E]">
+        <UiPreferencesProvider>{children}</UiPreferencesProvider>
       </body>
     </html>
   );

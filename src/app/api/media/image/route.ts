@@ -1,42 +1,66 @@
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ImageRenderer, type AspectRatio, type StudioTheme } from '@/modules/media/image-renderer';
 import { ContentStorage } from '@/modules/content/storage';
+import { StorageUnavailableError } from '@/lib/db/prisma';
+import {
+  guardApiRequest,
+  parseJsonBodySafe,
+  safeErrorJsonResponse,
+  secureJsonResponse,
+} from '@/lib/security/api-guard';
 
-const imageGenerateSchema = z.object({
-  contentItemId: z.string().trim().optional(),
-  title: z.string().trim().min(3, 'العنوان الرئيسي يجب ألا يقل عن 3 أحرف').max(300),
-  subtitle: z.string().trim().max(300).optional(),
-  aspectRatio: z.enum(['1:1', '4:5', '9:16']).default('1:1'),
-  theme: z.enum(['emerald-dark', 'royal-gold', 'midnight-teal', 'minimal-slate']).default('emerald-dark'),
-  brandWatermark: z.string().trim().max(50).default('M.GH.AL'),
-  categoryTag: z.string().trim().max(50).optional(),
-});
+const safeIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{1,80}$/, 'معرف المحتوى غير صالح');
+
+const imageGenerateSchema = z
+  .object({
+    contentItemId: safeIdSchema.optional(),
+    title: z.string().trim().min(3, 'العنوان الرئيسي يجب ألا يقل عن 3 أحرف').max(300),
+    subtitle: z.string().trim().max(300).optional(),
+    aspectRatio: z.enum(['1:1', '4:5', '9:16']).default('1:1'),
+    theme: z.enum(['emerald-dark', 'royal-gold', 'midnight-teal', 'minimal-slate']).default('emerald-dark'),
+    brandWatermark: z.string().trim().max(50).default('M.GH.AL'),
+    categoryTag: z.string().trim().max(50).optional(),
+  })
+  .strict();
 
 export async function GET(request: Request) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: false });
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(request.url);
-    const contentItemId = searchParams.get('contentItemId') || undefined;
+    const rawContentItemId = searchParams.get('contentItemId') || undefined;
+    if (rawContentItemId && !safeIdSchema.safeParse(rawContentItemId).success) {
+      return secureJsonResponse(
+        { success: false, error: 'معرف المحتوى غير صالح.', requestId: guard.requestId },
+        { status: 400 },
+        guard.requestId
+      );
+    }
 
-    const assets = await ContentStorage.getMediaAssets(contentItemId);
-    return NextResponse.json({
-      success: true,
-      data: assets,
-    });
+    const assets = await ContentStorage.getMediaAssets(rawContentItemId);
+    return secureJsonResponse({ success: true, data: assets }, { status: 200 }, guard.requestId);
   } catch (error: unknown) {
-    const message = (error as Error).message || 'Failed to retrieve media assets';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    const status = error instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(error, 'فشل استرجاع الأصول البصرية.', status, guard.requestId);
   }
 }
 
 export async function POST(request: Request) {
+  const guard = guardApiRequest(request, { requireAuth: true, requireCsrf: true });
+  if (!guard.ok) return guard.response;
+
   const startTime = Date.now();
   try {
-    const body = await request.json();
-    const validation = imageGenerateSchema.safeParse(body);
+    const parsedBody = await parseJsonBodySafe(request, 32 * 1024, guard.requestId);
+    if (!parsedBody.ok) return parsedBody.response;
 
+    const validation = imageGenerateSchema.safeParse(parsedBody.data);
     if (!validation.success) {
-      return NextResponse.json(
+      return secureJsonResponse(
         {
           success: false,
           error: 'فشل التحقق من مدخلات الصورة',
@@ -44,15 +68,16 @@ export async function POST(request: Request) {
             field: i.path.join('.'),
             message: i.message,
           })),
+          requestId: guard.requestId,
         },
-        { status: 400 }
+        { status: 400 },
+        guard.requestId
       );
     }
 
     const { contentItemId, title, subtitle, aspectRatio, theme, brandWatermark, categoryTag } =
       validation.data;
 
-    // Render image file to disk programmatically using sharp
     const renderResult = await ImageRenderer.renderAndSave({
       id: contentItemId,
       title,
@@ -63,13 +88,11 @@ export async function POST(request: Request) {
       categoryTag,
     });
 
-    // Explicit verification of physical dimensions via sharp metadata
     const verifiedMeta = await (await import('sharp')).default(renderResult.buffer).metadata();
     if (!verifiedMeta.width || !verifiedMeta.height) {
       throw new Error('فشل التحقق من أبعاد الصورة الفيزيائية عبر sharp');
     }
 
-    // Create a target content item if not specified, so media asset has a parent reference
     let targetContentId = contentItemId;
     if (!targetContentId) {
       const autoItem = await ContentStorage.add({
@@ -115,7 +138,6 @@ export async function POST(request: Request) {
       targetContentId = autoItem.id;
     }
 
-    // Persist MediaAsset record
     const mediaAsset = await ContentStorage.addMediaAsset({
       contentItemId: targetContentId,
       mediaType: 'IMAGE',
@@ -136,7 +158,6 @@ export async function POST(request: Request) {
       },
     });
 
-    // Record Audit Log event
     const durationMs = Date.now() - startTime;
     await ContentStorage.recordAudit({
       action: 'IMAGE_ASSET_GENERATED',
@@ -155,31 +176,34 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        assetId: mediaAsset.id,
-        contentItemId: targetContentId,
-        publicUrl: renderResult.publicUrl,
-        storageKey: renderResult.storageKey,
-        filename: renderResult.filename,
-        width: renderResult.width,
-        height: renderResult.height,
-        sizeBytes: renderResult.sizeBytes,
-        format: renderResult.format,
-        aspectRatio: renderResult.aspectRatio,
-        theme: renderResult.theme,
-        durationMs,
-      },
-    });
-  } catch (error: unknown) {
-    const message = (error as Error).message || 'حدث خطأ أثناء معالجة وتوليد الصورة';
-    return NextResponse.json(
+    return secureJsonResponse(
       {
-        success: false,
-        error: message,
+        success: true,
+        data: {
+          assetId: mediaAsset.id,
+          contentItemId: targetContentId,
+          publicUrl: renderResult.publicUrl,
+          storageKey: renderResult.storageKey,
+          filename: renderResult.filename,
+          width: renderResult.width,
+          height: renderResult.height,
+          sizeBytes: renderResult.sizeBytes,
+          format: renderResult.format,
+          aspectRatio: renderResult.aspectRatio,
+          theme: renderResult.theme,
+          durationMs,
+        },
       },
-      { status: 500 }
+      { status: 200 },
+      guard.requestId
+    );
+  } catch (error: unknown) {
+    const status = error instanceof StorageUnavailableError ? 503 : 500;
+    return safeErrorJsonResponse(
+      error,
+      'حدث خطأ أثناء معالجة وتوليد الصورة',
+      status,
+      guard.requestId
     );
   }
 }

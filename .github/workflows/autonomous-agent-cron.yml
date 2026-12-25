@@ -1,0 +1,23 @@
+name: M.GH.AL Autonomous Agent 24/7 Free Cron
+
+on:
+  schedule:
+    # Runs every hour (100% free on GitHub Actions) to trigger Asia/Aden scheduled publishing
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-autonomous-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger M.GH.AL Cloud Cron Endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Skipping: configure APP_URL and CRON_SECRET in GitHub Repository Secrets."
+            exit 0
+          fi
+          curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" "${APP_URL%/}/api/cron/publish"
+          echo ""

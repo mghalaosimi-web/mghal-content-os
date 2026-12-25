@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PlatformCredential, PublishRequest, PublishResult } from './types';
+import { resolveSafePathInsideDir, validatePublicMediaUrl } from '@/lib/security/url-guard';
+import { redactText } from '@/lib/security/redaction';
 
 export class FacebookPublisher {
   private static readonly GRAPH_API_VERSION = 'v21.0';
@@ -22,7 +24,7 @@ export class FacebookPublisher {
 
     try {
       const url = `${this.GRAPH_API_BASE}/${encodeURIComponent(pageId.trim())}?fields=id,name,link,fan_count&access_token=${encodeURIComponent(pageAccessToken.trim())}`;
-      const res = await fetch(url, { method: 'GET' });
+      const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000) });
       const data = await res.json();
 
       if (!res.ok || data.error) {
@@ -39,7 +41,7 @@ export class FacebookPublisher {
         accountId: data.id || pageId,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         error: `خطأ اتصال بشبكة فيسبوك: ${msg}`,
@@ -81,11 +83,28 @@ export class FacebookPublisher {
 
       if (request.imageUrl) {
         if (request.imageUrl.startsWith('http://') || request.imageUrl.startsWith('https://')) {
-          remoteImageUrl = request.imageUrl;
+          const check = validatePublicMediaUrl(request.imageUrl);
+          if (!check.valid) {
+            return {
+              success: false,
+              platform: 'FACEBOOK',
+              durationMs: Date.now() - startTime,
+              error: check.reason,
+            };
+          }
+          remoteImageUrl = check.url;
         } else {
-          // Check local file statically scoped inside public folder
           const cleanRelative = request.imageUrl.replace(/^\/?(public\/)?/, '');
-          const localFilePath = path.join(process.cwd(), 'public', cleanRelative);
+          const publicDir = path.join(process.cwd(), 'public');
+          const localFilePath = resolveSafePathInsideDir(publicDir, cleanRelative);
+          if (!localFilePath) {
+            return {
+              success: false,
+              platform: 'FACEBOOK',
+              durationMs: Date.now() - startTime,
+              error: 'مسار الصورة المحلي غير آمن أو خارج النطاق المسموح.',
+            };
+          }
           if (fs.existsSync(localFilePath)) {
             localImageBuffer = fs.readFileSync(localFilePath);
           }
@@ -106,6 +125,7 @@ export class FacebookPublisher {
         res = await fetch(`${this.GRAPH_API_BASE}/${encodeURIComponent(pageId)}/photos`, {
           method: 'POST',
           body: formData,
+          signal: AbortSignal.timeout(15_000),
         });
         data = await res.json();
       } else if (remoteImageUrl) {
@@ -119,6 +139,7 @@ export class FacebookPublisher {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: form.toString(),
+          signal: AbortSignal.timeout(15_000),
         });
         data = await res.json();
       } else {
@@ -131,6 +152,7 @@ export class FacebookPublisher {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: form.toString(),
+          signal: AbortSignal.timeout(15_000),
         });
         data = await res.json();
       }
@@ -161,7 +183,7 @@ export class FacebookPublisher {
         rawResponse: data,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = redactText(err instanceof Error ? err.message : String(err));
       return {
         success: false,
         platform: 'FACEBOOK',

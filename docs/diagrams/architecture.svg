@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="720" viewBox="0 0 1100 720">
+<rect width="1100" height="720" fill="#F4F6F9"/>
+<text x="550" y="45" text-anchor="middle" font-family="Arial" font-size="27" fill="#0F1C2E">M.GH.AL Content &amp; Commerce OS — V2 Architecture</text>
+<g font-family="Arial" font-size="18" text-anchor="middle">
+<rect x="340" y="80" width="420" height="75" rx="15" fill="#1B365D"/>
+<text x="550" y="125" fill="white">Next.js 16 App · UI / API / Owner Auth</text>
+<path d="M550 155 V195" stroke="#B48A3E" stroke-width="4"/>
+<rect x="90" y="200" width="270" height="90" rx="13" fill="white" stroke="#B48A3E" stroke-width="2"/>
+<text x="225" y="238" fill="#0F1C2E">Neon PostgreSQL</text>
+<text x="225" y="265" fill="#64748b" font-size="14">Content · CRM Leads · Brand Brain</text>
+<rect x="415" y="200" width="270" height="90" rx="13" fill="white" stroke="#B48A3E" stroke-width="2"/>
+<text x="550" y="238" fill="#0F1C2E">Cron &amp; Queue Layer</text>
+<text x="550" y="265" fill="#64748b" font-size="14">Asia/Aden · Idempotency · Retries</text>
+<rect x="740" y="200" width="270" height="90" rx="13" fill="white" stroke="#B48A3E" stroke-width="2"/>
+<text x="875" y="238" fill="#0F1C2E">Cloud Media Storage</text>
+<text x="875" y="265" fill="#64748b" font-size="14">Vercel Blob / Cloudflare R2</text>
+<path d="M550 290 V340" stroke="#B48A3E" stroke-width="4"/>
+<rect x="330" y="345" width="440" height="100" rx="15" fill="#0F1C2E"/>
+<text x="550" y="385" fill="white">Python Media Worker</text>
+<text x="550" y="414" fill="#d9e2ef" font-size="15">MoviePy · Edge-TTS · B-Roll · Auto-Captions</text>
+<path d="M550 445 V495" stroke="#B48A3E" stroke-width="4"/>
+<rect x="80" y="500" width="940" height="130" rx="15" fill="white" stroke="#1B365D" stroke-width="2"/>
+<text x="550" y="535" fill="#0F1C2E">5 Independent Channel Adapters</text>
+<text x="550" y="580" fill="#1B365D">Facebook Pages · Instagram Business · TikTok Creator · Telegram Bot · WhatsApp Cloud API</text>
+<text x="550" y="655" fill="#64748b" font-size="14">Independent permissions, pricing transparency, rate limits, and Content-to-Revenue attribution.</text>
+</g>
+</svg>

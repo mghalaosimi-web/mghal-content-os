@@ -1,4 +1,9 @@
-import prisma, { isDatabaseAvailable } from '@/lib/db/prisma';
+import prisma, {
+  StorageUnavailableError,
+  isDatabaseAvailable,
+  isProductionRuntime,
+} from '@/lib/db/prisma';
+import { redactUnknown } from '@/lib/security/redaction';
 import type { ContentStatus, ContentType, PlatformType } from '@/types';
 import {
   LocalJsonStorage,
@@ -10,10 +15,19 @@ import {
 
 export type { StoredContentItem, StoredPlatformVariant, StoredMediaAsset, StoredAuditLog };
 
+function handleDbFailure(error: unknown): void {
+  if (error instanceof StorageUnavailableError) {
+    throw error;
+  }
+  if (isProductionRuntime()) {
+    throw new StorageUnavailableError('فشل تنفيذ العملية على قاعدة البيانات الإنتاجية.');
+  }
+}
+
 export class ContentStorage {
   /**
    * Fetch all content items with optional status/platform filters.
-   * Transparently uses persistent LocalJsonStorage if PostgreSQL is unavailable.
+   * Production fails closed if PostgreSQL is unavailable; dev/test may use LocalJsonStorage.
    */
   static async getAll(filter?: {
     status?: ContentStatus;
@@ -33,8 +47,8 @@ export class ContentStorage {
           orderBy: { createdAt: 'desc' },
         });
         return items as StoredContentItem[];
-      } catch {
-        // Graceful fallback to persistent local storage
+      } catch (error) {
+        handleDbFailure(error);
         return LocalJsonStorage.getAllContent(filter);
       }
     }
@@ -54,7 +68,8 @@ export class ContentStorage {
           include: { platformVariants: true },
         });
         return (item as StoredContentItem) || null;
-      } catch {
+      } catch (error) {
+        handleDbFailure(error);
         return LocalJsonStorage.getContentById(id);
       }
     }
@@ -68,7 +83,7 @@ export class ContentStorage {
   static async add(
     item: Omit<StoredContentItem, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<StoredContentItem> {
-    const newItemId = `item-${Date.now()}`;
+    const newItemId = `item-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const now = new Date();
     const newItem: StoredContentItem = {
       ...item,
@@ -107,7 +122,8 @@ export class ContentStorage {
           },
         });
         return newItem;
-      } catch {
+      } catch (error) {
+        handleDbFailure(error);
         return LocalJsonStorage.addContent(newItem);
       }
     }
@@ -130,7 +146,16 @@ export class ContentStorage {
               updateMany: {
                 where: { contentItemId: id },
                 data: {
-                  status: status === 'APPROVED' ? 'APPROVED' : status === 'REJECTED' ? 'CANCELLED' : 'DRAFT',
+                  status:
+                    status === 'APPROVED'
+                      ? 'APPROVED'
+                      : status === 'REJECTED'
+                        ? 'CANCELLED'
+                        : status === 'PUBLISHED'
+                          ? 'PUBLISHED'
+                          : status === 'SCHEDULED'
+                            ? 'SCHEDULED'
+                            : 'DRAFT',
                 },
               },
             },
@@ -148,8 +173,8 @@ export class ContentStorage {
         });
 
         return updated as StoredContentItem;
-      } catch {
-        // Fallback to persistent local storage
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
@@ -199,8 +224,8 @@ export class ContentStorage {
         });
 
         return updated as StoredPlatformVariant;
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
@@ -235,8 +260,8 @@ export class ContentStorage {
           metadata: {},
         });
         return true;
-      } catch {
-        // Fallback
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
@@ -256,9 +281,6 @@ export class ContentStorage {
 
   // --- Media Asset Storage Operations (M004) ---
 
-  /**
-   * Add a newly rendered media asset (e.g. image, video, audio) to storage.
-   */
   static async addMediaAsset(
     asset: Omit<StoredMediaAsset, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<StoredMediaAsset> {
@@ -291,17 +313,14 @@ export class ContentStorage {
           },
         });
         return newAsset;
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
     return LocalJsonStorage.addMediaAsset(newAsset);
   }
 
-  /**
-   * Get media assets optionally filtered by contentItemId.
-   */
   static async getMediaAssets(contentItemId?: string): Promise<StoredMediaAsset[]> {
     const dbActive = await isDatabaseAvailable();
     if (dbActive) {
@@ -311,25 +330,22 @@ export class ContentStorage {
           orderBy: { createdAt: 'desc' },
         });
         return assets as unknown as StoredMediaAsset[];
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
     return LocalJsonStorage.getMediaAssets(contentItemId);
   }
 
-  /**
-   * Get media asset by ID.
-   */
   static async getMediaAssetById(id: string): Promise<StoredMediaAsset | null> {
     const dbActive = await isDatabaseAvailable();
     if (dbActive) {
       try {
         const asset = await prisma.mediaAsset.findUnique({ where: { id } });
         return (asset as unknown as StoredMediaAsset) || null;
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
@@ -338,9 +354,6 @@ export class ContentStorage {
 
   // --- Audit Logs ---
 
-  /**
-   * Record an audit log event.
-   */
   static async recordAudit(log: {
     action: string;
     entityType: string;
@@ -350,6 +363,10 @@ export class ContentStorage {
     errorCode?: string;
     metadata?: Record<string, unknown>;
   }): Promise<StoredAuditLog> {
+    const safeMetadata = log.metadata
+      ? (redactUnknown(log.metadata) as Record<string, unknown>)
+      : null;
+
     const newLog: StoredAuditLog = {
       id: `audit-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       action: log.action,
@@ -358,7 +375,7 @@ export class ContentStorage {
       status: log.status,
       durationMs: log.durationMs ?? null,
       errorCode: log.errorCode ?? null,
-      metadata: log.metadata ?? null,
+      metadata: safeMetadata,
       createdAt: new Date(),
     };
 
@@ -381,35 +398,35 @@ export class ContentStorage {
           },
         });
         return newLog;
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
     return LocalJsonStorage.addAuditLog(newLog);
   }
 
-  /**
-   * Get recent audit logs.
-   */
   static async getAuditLogs(limit = 20): Promise<StoredAuditLog[]> {
+    const safeLimit = Math.min(Math.max(1, limit), 100);
     const dbActive = await isDatabaseAvailable();
     if (dbActive) {
       try {
         const logs = await prisma.auditLog.findMany({
-          take: limit,
+          take: safeLimit,
           orderBy: { createdAt: 'desc' },
         });
         return logs as unknown as StoredAuditLog[];
-      } catch {
-        // Fallback to local
+      } catch (error) {
+        handleDbFailure(error);
       }
     }
 
-    return LocalJsonStorage.getAuditLogs(limit);
+    return LocalJsonStorage.getAuditLogs(safeLimit);
   }
 
   // --- Automation Rules & Scheduling ---
+  // Note: AutomationRule and ScheduledPublishJob are currently stored in LocalJsonStorage
+  // (no Prisma model in initial migration; see docs/OPERATIONS_RUNBOOK.md for durability limits).
 
   static getAutomationRules() {
     return LocalJsonStorage.getAutomationRules();
