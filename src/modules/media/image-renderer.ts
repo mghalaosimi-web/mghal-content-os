@@ -432,10 +432,17 @@ export class ImageRenderer {
 
     const { buffer, width, height, durationMs } = await this.renderToBuffer(options);
 
-    // Ensure output directory exists
-    const outputDir = path.join(process.cwd(), 'public', 'generated', 'images');
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, { recursive: true });
+    // Ensure output directory exists (fallback to /tmp on read-only serverless like Vercel)
+    let outputDir = path.join(process.cwd(), 'public', 'generated', 'images');
+    try {
+      if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+      }
+    } catch {
+      outputDir = path.join('/tmp', 'mghal-generated', 'images');
+      if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+      }
     }
 
     const uniqueId = crypto.randomBytes(4).toString('hex');
@@ -451,11 +458,20 @@ export class ImageRenderer {
     }
     const filename = rawFilename;
 
-    const filePath = resolveSafePathInsideDir(outputDir, filename);
+    let filePath = resolveSafePathInsideDir(outputDir, filename);
     if (!filePath) {
       throw new Error('تم حظر مسار حفظ غير آمن للصورة.');
     }
-    await fs.promises.writeFile(filePath, buffer);
+    try {
+      await fs.promises.writeFile(filePath, buffer);
+    } catch {
+      const tmpDir = path.join('/tmp', 'mghal-generated', 'images');
+      if (!fs.existsSync(tmpDir)) {
+        fs.mkdirSync(tmpDir, { recursive: true });
+      }
+      filePath = resolveSafePathInsideDir(tmpDir, filename) || path.join(tmpDir, filename);
+      await fs.promises.writeFile(filePath, buffer);
+    }
 
     const publicUrl = `/generated/images/${filename}`;
     const storageKey = `generated/images/${filename}`;
