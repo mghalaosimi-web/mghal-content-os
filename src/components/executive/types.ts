@@ -3,6 +3,7 @@ import type { AccountConnectionStatus } from '@/modules/publishing/types';
 
 export type ExecutiveTab =
   | 'overview'
+  | 'inbox'
   | 'swarm'
   | 'commander'
   | 'studio'

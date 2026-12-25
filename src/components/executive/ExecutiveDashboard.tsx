@@ -25,6 +25,7 @@ import { KeyVaultPanel } from './KeyVaultPanel';
 import { SwarmPanel } from './SwarmPanel';
 import { VideoStudioPanel } from './VideoStudioPanel';
 import { FreeAgentToolsPanel } from './FreeAgentToolsPanel';
+import { CommerceV2Panel } from './CommerceV2Panel';
 import type {
   AuditLogRecord,
   BrandDnaConfig,
@@ -43,6 +44,10 @@ interface ExecutiveDashboardProps {
 
 const TAB_META: Record<ExecutiveTab, { title: string; subtitle: string }> = {
   overview: { title: 'النظرة التنفيذية', subtitle: 'ملخص الأداء المؤسسي، غرفة الوكلاء، وحوكمة المنصات' },
+  inbox: {
+    title: 'صندوق الوارد والعملاء (Commerce OS V2)',
+    subtitle: 'تحويل المحتوى إلى عملاء ومبيعات مؤكدة + قناتا تيليجرام وواتساب Cloud API + ذاكرة النشاط العربي',
+  },
   swarm: { title: 'غرفة عمليات الوكلاء العشرة', subtitle: 'تنفيذ متزامن عبر واجهات API الحقيقية بتوقيت عدن' },
   commander: { title: 'قائد الذكاء والجدولة', subtitle: 'إصدار الأوامر التنفيذية، توليد المحتوى، وضبط الجدولة الذاتية' },
   studio: { title: 'استوديو التصميم والصور', subtitle: 'توليد بطاقات PNG رسمية بدقة 1080px وربطها بالمحتوى' },
@@ -527,6 +532,7 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
 
   const navItems: Array<{ id: ExecutiveTab; label: string; icon: React.ReactNode; badge?: string }> = [
     { id: 'overview', label: 'النظرة التنفيذية', icon: <DashboardIcon className="w-4 h-4" /> },
+  { id: 'inbox', label: 'الوارد والعملاء (V2)', icon: 'clipboard' },
     { id: 'swarm', label: 'غرفة الوكلاء العشرة', icon: <CpuIcon className="w-4 h-4 text-[#B48A3E]" />, badge: '10' },
     { id: 'commander', label: 'قائد الذكاء والجدولة', icon: <BotIcon className="w-4 h-4" /> },
     { id: 'studio', label: 'استوديو التصميم والصور', icon: <ImageIcon className="w-4 h-4" />, badge: String(mediaGallery.length) },
@@ -842,6 +848,11 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* V2 COMMERCE OS: UNIFIED INBOX, CRM LEADS, TELEGRAM, WHATSAPP & ARABIC BUSINESS BRAIN */}
+          {activeTab === 'inbox' && (
+            <CommerceV2Panel onNotify={notify} />
           )}
 
           {/* TAB 2: 10-AGENT SWARM */}
