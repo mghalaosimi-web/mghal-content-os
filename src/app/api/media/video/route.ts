@@ -1,6 +1,4 @@
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
+import { CloudMediaStorage } from '@/modules/media/cloud-storage';
 import { z } from 'zod';
 import { ContentStorage } from '@/modules/content/storage';
 import { StorageUnavailableError } from '@/lib/db/prisma';
@@ -22,10 +20,6 @@ const safeIdSchema = z
   .string()
   .trim()
   .regex(/^[a-zA-Z0-9_-]{1,80}$/, 'معرف المحتوى غير صالح');
-
-function getVideoOutputDir(): string {
-  return path.join(process.cwd(), 'public', 'generated', 'videos');
-}
 
 function buildPreparedCaptions(title: string, topic: string) {
   const cleanTitle = title.trim();
@@ -135,14 +129,17 @@ export async function POST(request: Request) {
       'فيديو جديد للنشر';
     const videoTopic = rawTopic || `مقطع فيديو مُجهّز تلقائياً للنشر على ${targetPlatform}`;
 
-    // Persist video safely with random filename (zero path traversal)
-    const outDir = getVideoOutputDir();
-    fs.mkdirSync(outDir, { recursive: true });
-    const safeName = `vid_${Date.now()}_${crypto.randomBytes(6).toString('hex')}${ext}`;
-    const fullPath = path.join(outDir, safeName);
+    // Persist video via unified Cloud/Local Media Storage (Vercel Blob in prod, local in dev)
     const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(fullPath, buffer);
-    const mediaUrl = `/generated/videos/${safeName}`;
+    const stored = await CloudMediaStorage.saveBuffer({
+      buffer,
+      folder: 'videos',
+      extension: ext,
+      mimeType: file.type,
+      prefix: 'vid',
+    });
+    const safeName = stored.storageKey;
+    const mediaUrl = stored.mediaUrl;
 
     let targetContentId = rawContentItemId || undefined;
     let createdItem = null;
