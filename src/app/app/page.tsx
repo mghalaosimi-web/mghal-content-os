@@ -67,12 +67,32 @@ export default function AppHomePage() {
       }
     >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-[var(--text-secondary)]">
-              جميع المؤشرات مستمدة مباشرة من بيانات مساحتك الفعلية دون أرقام تقديرية مخترعة.
-            </p>
+        <div className="exec-card relative overflow-hidden bg-[#0F1C2E] text-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/hero-command-center.jpg"
+            alt="مركز القيادة التنفيذي"
+            className="absolute inset-0 h-full w-full object-cover opacity-25"
+          />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 p-6">
+            <div className="max-w-xl">
+              <div className="inline-flex rounded-full border border-[#B48A3E]/50 bg-[#B48A3E]/20 px-3 py-1 text-[11px] font-bold text-[#E5C17B]">
+                مركز القيادة التنفيذي الموحد · Asia/Aden · خطة 0 ريال
+              </div>
+              <h2 className="mt-2.5 text-xl font-bold lg:text-2xl">M.GH.AL Content &amp; Commerce OS</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+                جميع المؤشرات مستمدة مباشرة من بيانات مساحتك الفعلية دون أرقام تقديرية مخترعة.
+              </p>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/crest.jpg"
+              alt="شعار M.GH.AL الرسمي"
+              className="hidden h-20 w-20 rounded-2xl border-2 border-[#B48A3E]/70 object-cover shadow-xl sm:block"
+            />
           </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <select
             aria-label="الفترة الزمنية"
             value={dateRange}

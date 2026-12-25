@@ -205,9 +205,12 @@ export function AppShell({
       >
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <Link href="/app" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#B48A3E] text-xs font-bold text-[#0F1C2E]">
-              MG
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/crest.jpg"
+              alt="M.GH.AL Crest"
+              className="h-9 w-9 rounded-lg border border-[#B48A3E]/60 object-cover"
+            />
             <div>
               <div className="text-sm font-bold tracking-tight text-white">M.GH.AL OS</div>
               <div className="text-[11px] text-slate-300">Content & Commerce</div>
