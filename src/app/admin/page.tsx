@@ -1,25 +1,88 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { OwnerAuthGate } from '@/components/OwnerAuthGate';
 
-const TENANTS = [
-  { id: 't1', name: 'متجر النخبة للتجارة', type: 'نشاط تجاري', plan: 'FREE ($0)', status: 'نشط' },
-  { id: 't2', name: 'استوديو صانع المحتوى', type: 'صانع محتوى', plan: 'FREE ($0)', status: 'نشط' },
-  { id: 't3', name: 'وكالة أفق الرقمية', type: 'وكالة متعددة العملاء', plan: 'FREE ($0)', status: 'قيد المراجعة' },
-];
+interface WorkspaceRow {
+  id: string;
+  name: string;
+  planTier: string;
+  slug?: string;
+}
+
+interface SecurityEventRow {
+  id: string;
+  action: string;
+  actor?: string;
+  createdAt?: string;
+  details?: string;
+}
 
 export default function ExecutiveAdminConsolePage() {
-  const [tenants, setTenants] = useState(TENANTS);
+  const [authState, setAuthState] = useState<'CHECKING' | 'UNCONFIGURED' | 'UNAUTHENTICATED' | 'AUTHENTICATED'>('CHECKING');
+  const [workspaces, setWorkspaces] = useState<WorkspaceRow[]>([]);
+  const [auditEvents, setAuditEvents] = useState<SecurityEventRow[]>([]);
+  const [activeTab, setActiveTab] = useState<'overview' | 'tenants' | 'security'>('overview');
 
-  const toggleStatus = (id: string) => {
-    setTenants((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, status: t.status === 'نشط' ? 'قيد المراجعة' : 'نشط' } : t))
+  const loadAdminData = useCallback(async () => {
+    try {
+      const sessionRes = await fetch('/api/auth/session');
+      const sessionJson = await sessionRes.json().catch(() => null);
+      if (!sessionJson?.configured) {
+        setAuthState('UNCONFIGURED');
+        return;
+      }
+      if (!sessionJson?.authenticated) {
+        setAuthState('UNAUTHENTICATED');
+        return;
+      }
+      setAuthState('AUTHENTICATED');
+
+      const [wsRes, secRes] = await Promise.all([
+        fetch('/api/saas/workspaces'),
+        fetch('/api/saas/security'),
+      ]);
+      const wsJson = await wsRes.json().catch(() => null);
+      const secJson = await secRes.json().catch(() => null);
+      if (Array.isArray(wsJson?.workspaces)) setWorkspaces(wsJson.workspaces);
+      if (Array.isArray(secJson?.events)) setAuditEvents(secJson.events);
+    } catch {
+      setAuthState('UNAUTHENTICATED');
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadAdminData();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadAdminData]);
+
+  if (authState === 'CHECKING') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)]">
+        <div className="rounded-2xl border border-[#B48A3E]/40 bg-[var(--bg-surface)] px-6 py-4 text-sm font-bold">
+          جارٍ التحقق من صلاحيات الإدارة العليا...
+        </div>
+      </div>
     );
-  };
+  }
+
+  if (authState === 'UNCONFIGURED' || authState === 'UNAUTHENTICATED') {
+    return (
+      <OwnerAuthGate
+        configured={authState !== 'UNCONFIGURED'}
+        onAuthenticated={() => {
+          setAuthState('AUTHENTICATED');
+          void loadAdminData();
+        }}
+      />
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-12">
+    <div className="min-h-screen bg-[var(--bg-canvas)] pb-24 text-[var(--text-primary)] lg:pb-12">
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         {/* Executive Admin Hero (No Top Bar) */}
         <section className="relative overflow-hidden rounded-3xl border border-[#B48A3E]/50 bg-[#0F1C2E] p-6 text-white shadow-xl sm:p-8">
@@ -33,7 +96,7 @@ export default function ExecutiveAdminConsolePage() {
               />
               <div>
                 <div className="text-xs font-bold text-[#D4AF63]">
-                  الواجهة الإدارية العليا • منفصلة عن مساحة المستخدمين
+                  الواجهة الإدارية العليا المحمية • منفصلة عن مساحة المستخدمين
                 </div>
                 <h1 className="mt-1 text-xl font-bold sm:text-2xl">
                   غرفة الحوكمة والرقابة التنفيذية لـ M.GH.AL
@@ -53,7 +116,7 @@ export default function ExecutiveAdminConsolePage() {
         <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
             <div className="text-xs text-[var(--text-muted)]">المساحات المسجلة</div>
-            <div className="mt-1 text-2xl font-bold">{tenants.length}</div>
+            <div className="mt-1 text-2xl font-bold">{workspaces.length}</div>
           </div>
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
             <div className="text-xs text-[var(--text-muted)]">التكلفة الشهرية للبنية</div>
@@ -64,41 +127,106 @@ export default function ExecutiveAdminConsolePage() {
             <div className="mt-1 text-2xl font-bold text-[#B48A3E]">5 / 5</div>
           </div>
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-            <div className="text-xs text-[var(--text-muted)]">حالة العزل والأمان</div>
-            <div className="mt-1 text-lg font-bold text-emerald-600">RBAC Active</div>
+            <div className="text-xs text-[var(--text-muted)]">أحداث سجل التدقيق</div>
+            <div className="mt-1 text-2xl font-bold text-emerald-600">{auditEvents.length}</div>
           </div>
         </section>
 
-        {/* Tenants Management */}
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
-          <h2 className="text-base font-bold">إدارة المساحات والمستأجرين (Multi-Tenant)</h2>
-          {tenants.map((tn) => (
-            <div
-              key={tn.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 sm:flex-row sm:items-center"
+        {/* Tab Switcher */}
+        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+          {[
+            { id: 'overview', label: 'نظرة عامة' },
+            { id: 'tenants', label: 'المساحات والمستأجرون' },
+            { id: 'security', label: 'الأمان وسجل التدقيق' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as 'overview' | 'tenants' | 'security')}
+              className={`rounded-xl py-2.5 text-xs font-bold transition ${
+                activeTab === tab.id ? 'bg-[#0F1C2E] text-[#D4AF63]' : 'text-[var(--text-muted)]'
+              }`}
             >
-              <div>
-                <div className="text-sm font-bold">{tn.name}</div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {tn.type} • {tn.plan}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#0F1C2E] px-3 py-1 text-xs font-bold text-[#D4AF63]">
-                  {tn.status}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(tn.id)}
-                  className="rounded-xl border border-[#B48A3E]/50 bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-bold"
-                >
-                  تبديل الحالة
-                </button>
-              </div>
-            </div>
+              {tab.label}
+            </button>
           ))}
-        </section>
+        </div>
+
+        {activeTab === 'overview' && (
+          <section className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-2">
+              <h2 className="text-sm font-bold">انضباط التكلفة الصفرية (0 ريال)</h2>
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                تعمل المنصة على Vercel Hobby + Neon Free PostgreSQL + Gemini Free Tier + Telegram Bot API مجاناً بالكامل. ردود خدمة العملاء الواردة على WhatsApp مجانية، وقد تفرض Meta رسوماً فقط على قوالب التسويق الصادرة.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-2">
+              <h2 className="text-sm font-bold">عزل الواجهة الإدارية عن مساحة المستخدم</h2>
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                هذا المسار (/admin) محمي ببوابة جلسة المالك (OwnerAuthGate) ومعزول عن شاشات النشر والإنشاء اليومية في (/app) لضمان الاستقرار ومنع تضارب الصلاحيات.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'tenants' && (
+          <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <h2 className="text-base font-bold">المساحات المسجلة (بيانات حية من الخادم)</h2>
+            {workspaces.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">لا توجد مساحات إضافية مسجلة حالياً.</p>
+            ) : (
+              workspaces.map((ws) => (
+                <div
+                  key={ws.id}
+                  className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4"
+                >
+                  <div>
+                    <div className="text-sm font-bold">{ws.name}</div>
+                    <div className="text-xs text-[var(--text-muted)]">المعرّف: {ws.id}</div>
+                  </div>
+                  <span className="rounded-full bg-[#0F1C2E] px-3 py-1 text-xs font-bold text-[#D4AF63]">
+                    {ws.planTier}
+                  </span>
+                </div>
+              ))
+            )}
+          </section>
+        )}
+
+        {activeTab === 'security' && (
+          <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <h2 className="text-base font-bold">سجل التدقيق الأمني المباشر</h2>
+            {auditEvents.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">السجل نظيف ولا توجد أحداث أمنية طارئة.</p>
+            ) : (
+              auditEvents.slice(0, 15).map((ev) => (
+                <div
+                  key={ev.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3.5 text-xs"
+                >
+                  <div className="font-bold">{ev.action}</div>
+                  {ev.details && <div className="mt-1 text-[var(--text-muted)]">{ev.details}</div>}
+                </div>
+              ))
+            )}
+          </section>
+        )}
       </div>
+
+      {/* Arranged Mobile Bottom Bar for Admin */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[#B48A3E]/35 bg-[var(--bg-surface)]/95 backdrop-blur-md lg:hidden">
+        <div className="grid grid-cols-3 px-2 py-1.5 text-xs font-bold">
+          <button type="button" onClick={() => setActiveTab('overview')} className={`py-2.5 ${activeTab === 'overview' ? 'text-[#B48A3E]' : 'text-[var(--text-muted)]'}`}>
+            القيادة
+          </button>
+          <button type="button" onClick={() => setActiveTab('tenants')} className={`py-2.5 ${activeTab === 'tenants' ? 'text-[#B48A3E]' : 'text-[var(--text-muted)]'}`}>
+            المساحات
+          </button>
+          <button type="button" onClick={() => setActiveTab('security')} className={`py-2.5 ${activeTab === 'security' ? 'text-[#B48A3E]' : 'text-[var(--text-muted)]'}`}>
+            الأمان
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

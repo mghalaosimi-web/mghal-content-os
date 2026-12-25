@@ -1,49 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/shell/AppShell';
 
-interface ApprovalItem {
+interface ContentRow {
   id: string;
   title: string;
-  channels: string;
-  author: string;
-  scheduledFor: string;
-  copy: string;
-  status: 'PENDING' | 'APPROVED' | 'EDIT_REQUESTED' | 'REJECTED';
+  body?: string;
+  status: string;
+  scheduledAt?: string | null;
 }
 
-const INITIAL_QUEUE: ApprovalItem[] = [
-  {
-    id: 'apr-1',
-    title: 'ريلز 20 ثانية: عرض العود الملكي الشتوي',
-    channels: 'Instagram + TikTok',
-    author: 'وكيل الريلز الذكي',
-    scheduledFor: 'اليوم 08:30 م',
-    copy: 'ابدأ مساءك بنفحة العود الملكي الأصيل مع خصم 20% وتوصيل سريع في نفس اليوم.',
-    status: 'PENDING',
-  },
-  {
-    id: 'apr-2',
-    title: 'رسالة حملة تيليجرام وواتساب للعملاء المميزين',
-    channels: 'Telegram + WhatsApp',
-    author: 'وكيل المحتوى العربي',
-    scheduledFor: 'غداً 04:00 م',
-    copy: 'لعملائنا في قناة العروض المباشرة: باقة الهدايا التنفيذية متوفرة الآن مع رابط طلب مباشر.',
-    status: 'PENDING',
-  },
-];
-
 export default function ApprovalsPage() {
-  const [queue, setQueue] = useState<ApprovalItem[]>(INITIAL_QUEUE);
+  const [items, setItems] = useState<ContentRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const decide = (id: string, status: ApprovalItem['status']) => {
-    setQueue((prev) => prev.map((item) => (item.id === id ? { ...item, status } : item)));
-  };
+  const loadQueue = useCallback(async () => {
+    try {
+      const res = await fetch('/api/content');
+      const json = await res.json().catch(() => null);
+      const list: ContentRow[] = Array.isArray(json?.data) ? json.data : [];
+      setItems(list);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const approveAll = () => {
-    setQueue((prev) => prev.map((item) => (item.status === 'PENDING' ? { ...item, status: 'APPROVED' } : item)));
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadQueue();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadQueue]);
+
+  const updateStatus = async (id: string, status: 'SCHEDULED' | 'DRAFT' | 'ARCHIVED') => {
+    setFeedback(null);
+    const res = await fetch(`/api/content/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }).catch(() => null);
+
+    if (res?.ok) {
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, status } : it)));
+      setFeedback(status === 'SCHEDULED' ? 'تم اعتماد المحتوى وجدولته بنجاح.' : 'تم تحديث حالة المحتوى.');
+    } else {
+      setFeedback('تعذر تحديث الحالة، يرجى المحاولة مرة أخرى.');
+    }
   };
 
   return (
@@ -51,83 +58,88 @@ export default function ApprovalsPage() {
       titleAr="طابور الاعتماد السريع (نقرة واحدة)"
       titleEn="One-Tap Approval Queue"
       primaryAction={
-        <button
-          type="button"
-          onClick={approveAll}
-          className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-700"
+        <Link
+          href="/app/create"
+          className="rounded-xl bg-[#0F1C2E] px-4 py-2.5 text-xs font-bold text-[#D4AF63] ring-1 ring-[#B48A3E]/60"
         >
-          اعتماد الكل دفعة واحدة
-        </button>
+          + إنشاء محتوى جديد
+        </Link>
       }
     >
       <div className="space-y-4">
-        {queue.map((item) => (
-          <div
-            key={item.id}
-            className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-sm"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="text-xs font-bold text-[#B48A3E]">
-                  {item.channels} • {item.scheduledFor}
-                </div>
-                <h2 className="mt-1 text-base font-bold">{item.title}</h2>
-                <div className="text-xs text-[var(--text-muted)]">بواسطة: {item.author}</div>
-              </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  item.status === 'APPROVED'
-                    ? 'bg-emerald-500/15 text-emerald-700'
-                    : item.status === 'REJECTED'
-                      ? 'bg-rose-500/15 text-rose-700'
-                      : item.status === 'EDIT_REQUESTED'
-                        ? 'bg-[#B48A3E]/20 text-[#9A742F]'
-                        : 'bg-[#0F1C2E] text-[#D4AF63]'
-                }`}
-              >
-                {item.status === 'APPROVED'
-                  ? 'معتمد'
-                  : item.status === 'EDIT_REQUESTED'
-                    ? 'طلب تعديل'
-                    : item.status === 'REJECTED'
-                      ? 'مرفوض'
-                      : 'بانتظار قرارك'}
-              </span>
-            </div>
-            <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 text-sm leading-relaxed">
-              {item.copy}
-            </p>
-            <div className="grid grid-cols-3 gap-2.5">
-              <button
-                type="button"
-                onClick={() => decide(item.id, 'APPROVED')}
-                className="rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white shadow hover:bg-emerald-700"
-              >
-                اعتماد فوري
-              </button>
-              <button
-                type="button"
-                onClick={() => decide(item.id, 'EDIT_REQUESTED')}
-                className="rounded-xl border border-[#B48A3E]/60 bg-[#B48A3E]/15 py-3 text-xs font-bold text-[#9A742F]"
-              >
-                تعديل
-              </button>
-              <button
-                type="button"
-                onClick={() => decide(item.id, 'REJECTED')}
-                className="rounded-xl border border-rose-500/40 bg-rose-500/10 py-3 text-xs font-bold text-rose-700"
-              >
-                رفض
-              </button>
-            </div>
+        {feedback && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-bold text-emerald-700">
+            {feedback}
           </div>
-        ))}
+        )}
 
-        <div className="flex justify-end">
-          <Link href="/app/notifications" className="text-xs font-bold text-[#B48A3E] hover:underline">
-            الانتقال إلى مركز التنبيهات الحية (SLA) ←
-          </Link>
-        </div>
+        {loading ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-xs font-semibold text-[var(--text-muted)]">
+            جارٍ تحميل طابور الاعتماد من قاعدة البيانات...
+          </div>
+        ) : items.length === 0 ? (
+          <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center">
+            <div className="text-sm font-bold">لا توجد منشورات بانتظار الاعتماد حالياً</div>
+            <p className="text-xs text-[var(--text-muted)]">
+              أنشئ أول مسودة من استوديو الإنشاء لتظهر هنا مباشرة للاعتماد بنقرة واحدة.
+            </p>
+            <Link
+              href="/app/create"
+              className="inline-flex rounded-xl bg-[#0F1C2E] px-5 py-3 text-xs font-bold text-white"
+            >
+              الانتقال إلى استوديو الإنشاء ←
+            </Link>
+          </div>
+        ) : (
+          items.map((item) => (
+            <div
+              key={item.id}
+              className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-sm"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold">{item.title}</h2>
+                  {item.scheduledAt && (
+                    <div className="mt-0.5 text-xs font-semibold text-[#B48A3E]">
+                      موعد النشر: {item.scheduledAt}
+                    </div>
+                  )}
+                </div>
+                <span className="rounded-full bg-[#0F1C2E] px-3 py-1 text-xs font-bold text-[#D4AF63]">
+                  {item.status}
+                </span>
+              </div>
+              {item.body && (
+                <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 text-sm leading-relaxed">
+                  {item.body}
+                </p>
+              )}
+              <div className="grid grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void updateStatus(item.id, 'SCHEDULED')}
+                  className="rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white shadow hover:bg-emerald-700"
+                >
+                  اعتماد فوري
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void updateStatus(item.id, 'DRAFT')}
+                  className="rounded-xl border border-[#B48A3E]/60 bg-[#B48A3E]/15 py-3 text-xs font-bold text-[#9A742F]"
+                >
+                  إرجاع لمسودة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void updateStatus(item.id, 'ARCHIVED')}
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 py-3 text-xs font-bold text-rose-700"
+                >
+                  أرشفة
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </AppShell>
   );
