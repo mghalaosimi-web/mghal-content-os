@@ -23,6 +23,7 @@ import {
 } from './Icons';
 import { KeyVaultPanel } from './KeyVaultPanel';
 import { SwarmPanel } from './SwarmPanel';
+import { VideoStudioPanel } from './VideoStudioPanel';
 import type {
   AuditLogRecord,
   BrandDnaConfig,
@@ -160,6 +161,15 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
 
   // Audit filter
   const [auditSearch, setAuditSearch] = useState('');
+  const [studioMode, setStudioMode] = useState<'image' | 'video'>('image');
+  const [oauthLoading, setOauthLoading] = useState<PlatformKey | null>(null);
+  const [oauthGuide, setOauthGuide] = useState<{
+    platform: PlatformKey;
+    missingEnv: string[];
+    callbackUrl: string;
+    portalUrl: string;
+    error: string;
+  } | null>(null);
 
   const notify = useCallback((msg: string, tone: 'success' | 'error' | 'info' = 'info') => {
     setToast({ msg, tone });
@@ -410,6 +420,35 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
       }
     } finally {
       setPublishingId(null);
+    }
+  };
+
+  const handleOneClickOAuth = async (plat: PlatformKey) => {
+    setOauthLoading(plat);
+    setOauthGuide(null);
+    try {
+      const res = await fetch(`/api/platforms/oauth/${plat.toLowerCase()}?mode=json`);
+      const data = await res.json().catch(() => null);
+      if (data?.success && data.authorizeUrl) {
+        window.location.assign(data.authorizeUrl);
+        return;
+      }
+      if (data?.code === 'OAUTH_APP_NOT_CONFIGURED') {
+        setOauthGuide({
+          platform: plat,
+          missingEnv: data.missingEnv || [],
+          callbackUrl: data.callbackUrl || '',
+          portalUrl: data.portalUrl || '',
+          error: data.error || 'يرجى إعداد مفاتيح التطبيق للربط المباشر.',
+        });
+        notify('الربط المباشر جاهز للتفعيل فور إضافة معرّف التطبيق في متغيرات البيئة.', 'info');
+        return;
+      }
+      notify(data?.error || 'تعذر بدء الربط المباشر للمنصة.', 'error');
+    } catch {
+      notify('تعذر الاتصال بمسار الربط المباشر.', 'error');
+    } finally {
+      setOauthLoading(null);
     }
   };
 
@@ -916,9 +955,37 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
             </div>
           )}
 
-          {/* TAB 4: IMAGE STUDIO */}
+          {/* TAB 4: IMAGE & VIDEO STUDIO */}
           {activeTab === 'studio' && (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStudioMode('image')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                    studioMode === 'image'
+                      ? 'bg-[#0F1C2E] text-white border-[#0F1C2E]'
+                      : 'bg-white text-[#334155] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  استوديو الصور والبطاقات (PNG)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStudioMode('video')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
+                    studioMode === 'video'
+                      ? 'bg-[#1B365D] text-white border-[#1B365D]'
+                      : 'bg-white text-[#334155] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  استوديو الفيديو والريلز (رفع وسبر تلقائي)
+                </button>
+              </div>
+              {studioMode === 'video' ? (
+                <VideoStudioPanel onPrepared={notify} onRefreshAll={refreshAllData} />
+              ) : (
+                <>
               <form onSubmit={handleGenerateImage} className="exec-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
                   <h2 className="text-sm font-bold text-[#0F1C2E]">استوديو تصميم البطاقات الرسمية (PNG 1080px)</h2>
@@ -1036,6 +1103,8 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
                   )}
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -1211,6 +1280,35 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
               <div className="exec-card p-4 bg-[#0F1C2E] text-white text-xs leading-relaxed">
                 يدعم النظام ربط صفحات <strong>فيسبوك</strong> وحسابات <strong>إنستغرام للأعمال</strong> و<strong>تيك توك</strong> فقط (واتساب مستثنى بالكامل). جميع التوكنات تُشفّر فور حفظها بـ <code className="font-mono text-[#F4EBD3]">AES-256-GCM</code>.
               </div>
+              {oauthGuide && (
+                <div className="exec-card p-4 border-amber-300 bg-amber-50 text-amber-950 text-xs space-y-2">
+                  <div className="font-bold">تفعيل الربط المباشر بضغطة واحدة لمنصة {oauthGuide.platform}</div>
+                  <p>{oauthGuide.error}</p>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] bg-white p-2 rounded-lg border border-amber-200">
+                    <span className="font-bold text-slate-700">Callback URL:</span>
+                    <span className="break-all text-[#1B365D]">{oauthGuide.callbackUrl}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {oauthGuide.portalUrl && (
+                      <a
+                        href={oauthGuide.portalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-[#1B365D] text-white font-bold"
+                      >
+                        فتح بوابة المطورين ←
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('vault')}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold"
+                    >
+                      الانتقال لخزنة المفاتيح
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {(['FACEBOOK', 'INSTAGRAM', 'TIKTOK'] as PlatformKey[]).map((plat) => {
                   const status = accounts.find((a) => a.platform === plat);
@@ -1254,7 +1352,26 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
                           </button>
                         </div>
                       ) : (
-                        <form onSubmit={(e) => void handleConnectAccount(plat, e)} className="space-y-2.5">
+                        <div className="space-y-3">
+                          <button
+                            type="button"
+                            disabled={oauthLoading === plat}
+                            onClick={() => void handleOneClickOAuth(plat)}
+                            className="w-full py-2.5 px-3 rounded-xl bg-[#0F1C2E] hover:bg-[#1B365D] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
+                          >
+                            {plat === 'FACEBOOK' && <FacebookBrandIcon className="w-4 h-4" />}
+                            {plat === 'INSTAGRAM' && <InstagramBrandIcon className="w-4 h-4" />}
+                            {plat === 'TIKTOK' && <TikTokBrandIcon className="w-4 h-4" />}
+                            <span>
+                              {oauthLoading === plat
+                                ? 'جارٍ فتح نافذة السماح...'
+                                : 'ربط مباشر بضغطة واحدة (جلب التوكن تلقائياً)'}
+                            </span>
+                          </button>
+                          <p className="text-[11px] text-slate-500 text-center">
+                            ينقلك مباشرة لشاشة السماح الرسمية ثم يجلب التوكن ويشفّره تلقائياً — أو أدخله يدوياً أدناه:
+                          </p>
+                        <form onSubmit={(e) => void handleConnectAccount(plat, e)} className="space-y-2.5 pt-2 border-t border-slate-100">
                           <input
                             type="text"
                             placeholder="معرّف الحساب / الصفحة (Account ID)"
@@ -1295,6 +1412,7 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
                             فتح بوابة المطورين لاستخراج التوكن ←
                           </a>
                         </form>
+                        </div>
                       )}
                     </div>
                   );

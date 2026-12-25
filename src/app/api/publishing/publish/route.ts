@@ -23,6 +23,7 @@ const publishBodySchema = z
     caption: z.string().trim().max(5000).optional(),
     hashtags: z.array(z.string().trim().max(60)).max(30).optional(),
     imageUrl: z.string().trim().max(500).optional(),
+    videoUrl: z.string().trim().max(500).optional(),
   })
   .strict();
 
@@ -164,12 +165,46 @@ export async function POST(req: Request) {
       }
     }
 
+    // Resolve video safely: only allow validated HTTPS URLs or stored /generated/videos/ paths
+    let videoUrl: string | undefined;
+    if (validation.data.videoUrl) {
+      if (
+        validation.data.videoUrl.startsWith('http://') ||
+        validation.data.videoUrl.startsWith('https://')
+      ) {
+        const urlCheck = validatePublicMediaUrl(validation.data.videoUrl);
+        if (!urlCheck.valid) {
+          return secureJsonResponse(
+            { success: false, error: urlCheck.reason, code: 'INVALID_MEDIA_URL', requestId: guard.requestId },
+            { status: 400 },
+            guard.requestId
+          );
+        }
+        videoUrl = urlCheck.url;
+      } else if (validation.data.videoUrl.startsWith('/generated/videos/')) {
+        videoUrl = validation.data.videoUrl;
+      } else {
+        return secureJsonResponse(
+          { success: false, error: 'مسار الفيديو غير مسموح به.', code: 'INVALID_MEDIA_URL', requestId: guard.requestId },
+          { status: 400 },
+          guard.requestId
+        );
+      }
+    } else {
+      const mediaAssets = await ContentStorage.getMediaAssets(contentItemId);
+      const videoAsset = mediaAssets.find((a) => a.mediaType === 'VIDEO');
+      if (videoAsset) {
+        videoUrl = videoAsset.mediaUrl || videoAsset.storageKey || undefined;
+      }
+    }
+
     const publishResult = await PublisherService.publishLive({
       contentItemId,
       platform,
       caption,
       hashtags,
       imageUrl,
+      videoUrl,
     });
 
     if (!publishResult.success) {

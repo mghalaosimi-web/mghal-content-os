@@ -43,6 +43,7 @@ export interface MediaAssetRecord {
   mediaType: string;
   mediaUrl: string | null;
   storageKey?: string | null;
+  mimeType?: string;
   aspectRatio?: AspectRatio;
   theme?: StudioTheme;
   createdAt: string;
