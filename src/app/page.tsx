@@ -119,7 +119,7 @@ export default function PublicLandingPage() {
               M.GH.AL INSTITUTIONAL OS
             </div>
             <div className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              M.GH.AL Content OS
+              {ar ? 'مرحباً بكم في M.GH.AL Content OS' : 'Welcome to M.GH.AL Content OS'}
             </div>
             <p className="mt-1.5 text-sm text-slate-300">
               {ar
