@@ -24,6 +24,7 @@ import {
 import { KeyVaultPanel } from './KeyVaultPanel';
 import { SwarmPanel } from './SwarmPanel';
 import { VideoStudioPanel } from './VideoStudioPanel';
+import { FreeAgentToolsPanel } from './FreeAgentToolsPanel';
 import type {
   AuditLogRecord,
   BrandDnaConfig,
@@ -845,7 +846,11 @@ export function ExecutiveDashboard({ onLogout }: ExecutiveDashboardProps) {
 
           {/* TAB 2: 10-AGENT SWARM */}
           {activeTab === 'swarm' && (
+            <div className="space-y-5">
+
             <SwarmPanel brand={brand} onRefreshData={refreshAllData} onNotify={notify} />
+              <FreeAgentToolsPanel onNotify={notify} onRefreshAll={refreshAllData} />
+            </div>
           )}
 
           {/* TAB 3: COMMANDER & SCHEDULER */}
