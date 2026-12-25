@@ -42,9 +42,12 @@ export default function PublicLandingPage() {
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F1C2E] text-xs font-bold text-[#B48A3E]">
-              MG
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/icon-192.png"
+              alt="M.GH.AL Crest"
+              className="h-9 w-9 rounded-lg border border-[#B48A3E]/60 object-cover"
+            />
             <span className="text-base font-bold text-[#0F1C2E] dark:text-white">
               M.GH.AL Content OS
             </span>
@@ -103,7 +106,29 @@ export default function PublicLandingPage() {
       </header>
 
       {/* 2. Hero */}
-      <section className="mx-auto max-w-7xl px-4 py-12 lg:px-6 lg:py-16">
+      <section className="mx-auto max-w-7xl px-4 py-10 lg:px-6 lg:py-14">
+        <div className="mb-8 flex flex-col items-center justify-center rounded-3xl border border-[#B48A3E]/35 bg-gradient-to-b from-[#0F1C2E] to-[#162742] p-6 text-center text-white shadow-xl sm:flex-row sm:justify-start sm:gap-6 sm:text-start">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-512.png"
+            alt="M.GH.AL Institutional App Icon"
+            className="h-28 w-28 shrink-0 rounded-3xl border-2 border-[#B48A3E] object-cover shadow-2xl sm:h-32 sm:w-32"
+          />
+          <div className="mt-4 sm:mt-0">
+            <div className="text-xs font-bold tracking-[0.2em] text-[#E6C57A]">
+              M.GH.AL INSTITUTIONAL OS
+            </div>
+            <div className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              M.GH.AL Content OS
+            </div>
+            <p className="mt-1.5 text-sm text-slate-300">
+              {ar
+                ? 'نظام تشغيل المحتوى والتجارة والربط الرسمي للقنوات — نسخة الويب والتطبيق المثبّت'
+                : 'Unified Arabic Content, Commerce & Official Channels OS — Installable Web App'}
+            </p>
+          </div>
+        </div>
+
         <div className="grid items-center gap-8 lg:grid-cols-2">
           <div>
             <StatusBadge variant="gold">
